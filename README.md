@@ -137,14 +137,15 @@ Depuis la fiche, relus avant l'envoi (destinataires, copies, objet, texte, docum
 
 - **Envoyer un message** : une question ou une pièce manquante pendant le traitement, dans la conversation de la
   demande ; la demande garde son état. Modèle « Message au client » (objet et formule de politesse) ;
-- **Envoyer « demande traitée »** : les documents de la demande joints, puis la demande passe à Fait.
+- **Envoyer « demande traitée »** : les documents de la demande joints, puis la demande passe à Fait. Celui qui envoie
+  devient **Faite par**, même si quelqu'un d'autre l'avait déjà cochée Fait (sa date « Faite le » ne bouge pas).
 
 Les mails envoyés au client sont écrits dans les messages du ticket. L'ID nomeref, interne, n'est
 jamais proposé aux modèles.
 
 ### Liste des demandes TMD
 
-Menu DoliTMD (liste générique de Saturne) : tiers, état, suivi, ID nomeref de la demande, ticket,
+Menu DoliTMD (liste générique de Saturne) : tiers, état, suivi, faite par, ID nomeref de la demande, ticket,
 objet (et l'expéditeur, colonne à ajouter ; sans tiers connu, l'adresse s'affiche dans la colonne Tiers).
 
 - **État** (En attente, Sous-traitance, Fait, Facturé, Demande erronée) : choisi directement dans la liste, aux couleurs
@@ -152,6 +153,8 @@ objet (et l'expéditeur, colonne à ajouter ; sans tiers connu, l'adresse s'affi
   facturée, son ticket est annulé ; sur sa page de suivi, le client la voit « Clôturée ».
 - **Suivi** : deux pictos, Fait et Facturé, changés d'un clic. Facturé implique Fait (cocher Facturé coche Fait,
   décocher Fait décoche Facturé) ; l'état suit.
+- **Faite par** : qui a fait la demande, c'est-à-dire qui a envoyé « demande traitée » depuis la fiche ; sans ce mail,
+  qui a coché Fait. Jamais la personne assignée au ticket en tant que telle.
 - **ID nomeref** : saisi directement dans la liste (Entrée enregistre, Échap annule). Vide, il prend tout seul le nom
   complet, sans l'extension, du premier document de l'onglet Documents dont le nom contient un identifiant nomeref
   (« PB2 ADR BULGARIE X1667682.pdf » → PB2 ADR BULGARIE X1667682) ; ce document donne aussi la catégorie si elle est
