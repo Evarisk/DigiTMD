@@ -149,7 +149,7 @@ class ActionsDolitmd
     }
 
     /**
-     * Cards of the states and quick filters above the list of the TMD requests
+     * Cards of the states, quick filters of the states and of the periods of reception above the list of the TMD requests
      *
      * @param  array        $parameters Hook metadata (context, etc...)
      * @param  CommonObject $object     Current object
@@ -184,16 +184,21 @@ class ActionsDolitmd
         $selected   = GETPOST('search_status', 'array');
         $selected   = is_array($selected) ? array_values(array_map('intval', $selected)) : [];
         $lateActive = GETPOST('search_done', 'alpha') === '0' && GETPOSTISSET('search_date_due_dtendday');
-        // The category chosen in the list (ADR only, say) stays through the quick filters, which are about the states
+        // The category chosen in the list (ADR only, say) stays through the quick filters, which are about the states and the periods
         $category   = Tmd::normalizeCategory(GETPOST('search_category', 'alpha'));
         $listUrl   .= $category !== null ? '&search_category=' . urlencode($category) : '';
-        $presets    = [['label' => $langs->transnoentities('TmdAll'), 'url' => $listUrl . ($category !== null ? '' : '&button_removefilter=1'), 'icon' => 'fas fa-list', 'active' => empty($selected) && !$lateActive]];
+        // The period of reception chosen (this month, say, or the dates typed in the filter of the column) stays through
+        // the filters of the states, and the state through the filters of the periods
+        $range        = dolitmd_list_date_range('date_mail');
+        $periodParams = dolitmd_date_range_params('date_mail', $range['start'], $range['end']);
+        $presets      = [['label' => $langs->transnoentities('TmdAll'), 'url' => $listUrl . $periodParams . ($category !== null || $periodParams !== '' ? '' : '&button_removefilter=1'), 'icon' => 'fas fa-list', 'active' => empty($selected) && !$lateActive]];
         // Late: not done, deadline yesterday at the latest (the filters of the list: follow-up and deadline), never a
         // subcontracted or erroneous one (the state pending)
         $yesterday  = dol_time_plus_duree(dol_now(), -1, 'd');
+        $lateParams = '&search_done=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_date_due_dtendday=' . dol_print_date($yesterday, '%d') . '&search_date_due_dtendmonth=' . dol_print_date($yesterday, '%m') . '&search_date_due_dtendyear=' . dol_print_date($yesterday, '%Y');
         $presets[]  = [
             'label'  => $langs->transnoentities('TmdLate'),
-            'url'    => $listUrl . '&search_done=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_date_due_dtendday=' . dol_print_date($yesterday, '%d') . '&search_date_due_dtendmonth=' . dol_print_date($yesterday, '%m') . '&search_date_due_dtendyear=' . dol_print_date($yesterday, '%Y'),
+            'url'    => $listUrl . $periodParams . $lateParams,
             'icon'   => 'fas fa-exclamation-triangle',
             'active' => $lateActive,
         ];
@@ -207,13 +212,30 @@ class ActionsDolitmd
         foreach ($statePresets as $status => $preset) {
             $presets[] = [
                 'label'  => $langs->transnoentities($preset[0]),
-                'url'    => $listUrl . '&search_status[]=' . $status,
+                'url'    => $listUrl . $periodParams . '&search_status[]=' . $status,
                 'icon'   => $preset[1],
                 'active' => $selected === [$status] && !$lateActive,
             ];
         }
 
-        $this->resprints = '<div class="dolitmd-list-banner">' . saturne_render_kpi_cards($cards) . saturne_render_list_presets($presets) . '</div>';
+        // Periods, on the date the request was received
+        $stateParams = $lateActive ? $lateParams : implode('', array_map(static fn (int $status): string => '&search_status[]=' . $status, $selected));
+        $periods     = [[
+            'raw' => '<span class="dolitmd-list-filters-label" title="' . dol_escape_htmltag($langs->transnoentities('TmdPeriodHelp')) . '"><i class="far fa-calendar-alt"></i> ' . dol_escape_htmltag($langs->transnoentities('TmdPeriodReceived')) . '</span>',
+        ], [
+            'label'  => $langs->transnoentities('TmdPeriodAll'),
+            'url'    => $listUrl . $stateParams,
+            'active' => $range['start'] === null && $range['end'] === null,
+        ]];
+        foreach (dolitmd_list_periods() as $period) {
+            $periods[] = [
+                'label'  => $langs->transnoentities($period['label']),
+                'url'    => $listUrl . $stateParams . dolitmd_date_range_params('date_mail', $period['start'], $period['end']),
+                'active' => $range['start'] === $period['start'] && $range['end'] === $period['end'],
+            ];
+        }
+
+        $this->resprints = '<div class="dolitmd-list-banner">' . saturne_render_kpi_cards($cards) . '<div class="dolitmd-list-filters">' . saturne_render_list_presets($presets) . saturne_render_list_presets($periods) . '</div></div>';
 
         return 0;
     }

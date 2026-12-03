@@ -200,6 +200,81 @@ function dolitmd_mass_states(): array
 }
 
 /**
+ * Periods of the quick filters of the list, on the date the request was received: this month, last month, this
+ * quarter, last quarter, this year, last year, reckoned in the time zone of the user
+ *
+ * @param  int|null $now Moment the periods are reckoned from, now when null
+ * @return array<string,array{label:string,start:int[],end:int[]}> Code => key of the label, first and last day as [year, month, day]
+ */
+function dolitmd_list_periods(?int $now = null): array
+{
+    $now     = $now ?? dol_now();
+    $year    = (int) dol_print_date($now, '%Y', 'tzuserrel');
+    $month   = (int) dol_print_date($now, '%m', 'tzuserrel');
+    $quarter = intdiv($month - 1, 3) * 3 + 1; // First month of the quarter
+    // First day of the first month, last day of the last month; months before January are those of the year before
+    $range = static function (int $year, int $first, int $last): array {
+        if ($first < 1) {
+            $year--;
+            $first += 12;
+            $last  += 12;
+        }
+
+        return ['start' => [$year, $first, 1], 'end' => [$year, $last, (int) gmdate('t', gmmktime(12, 0, 0, $last, 1, $year))]];
+    };
+
+    return [
+        'month'       => ['label' => 'TmdPeriodMonth'] + $range($year, $month, $month),
+        'lastmonth'   => ['label' => 'TmdPeriodLastMonth'] + $range($year, $month - 1, $month - 1),
+        'quarter'     => ['label' => 'TmdPeriodQuarter'] + $range($year, $quarter, $quarter + 2),
+        'lastquarter' => ['label' => 'TmdPeriodLastQuarter'] + $range($year, $quarter - 3, $quarter - 1),
+        'year'        => ['label' => 'TmdPeriodYear'] + $range($year, 1, 12),
+        'lastyear'    => ['label' => 'TmdPeriodLastYear'] + $range($year - 1, 1, 12),
+    ];
+}
+
+/**
+ * Range a date column of the list is filtered on: the fields of its filter (day, month, year of each bound)
+ *
+ * @param  string $field Date field
+ * @return array{start:int[]|null,end:int[]|null} Each bound as [year, month, day], null when not given whole (the
+ *                                                list ignores it then)
+ */
+function dolitmd_list_date_range(string $field): array
+{
+    $range = [];
+    foreach (['start' => 'dtstart', 'end' => 'dtend'] as $key => $bound) {
+        $date        = [GETPOSTINT('search_' . $field . '_' . $bound . 'year'), GETPOSTINT('search_' . $field . '_' . $bound . 'month'), GETPOSTINT('search_' . $field . '_' . $bound . 'day')];
+        $range[$key] = in_array(0, $date, true) ? null : $date;
+    }
+
+    return $range;
+}
+
+/**
+ * Parameters of the URL of the list that filter a date column from one day to another, as its filter does
+ *
+ * @param  string     $field Date field
+ * @param  int[]|null $start First day as [year, month, day], null for none
+ * @param  int[]|null $end   Last day as [year, month, day], null for none
+ * @return string            Parameters, each with its leading &
+ */
+function dolitmd_date_range_params(string $field, ?array $start, ?array $end): string
+{
+    $params = '';
+    foreach (['dtstart' => $start, 'dtend' => $end] as $bound => $date) {
+        if ($date === null) {
+            continue;
+        }
+        foreach (['year', 'month', 'day'] as $i => $part) {
+            $params .= '&search_' . $field . '_' . $bound . $part . '=' . ((int) $date[$i]);
+        }
+    }
+
+    return $params;
+}
+
+/**
  * State of a TMD request in the list: a choice in the colours of its badge, saved at once by js/modules/tmd.js (the
  * badge alone for a user who may not modify the requests)
  *
