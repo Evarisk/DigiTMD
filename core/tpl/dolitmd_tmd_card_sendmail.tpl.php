@@ -23,7 +23,8 @@
  *          sendmessage and senddone of view/tmd/tmd_card.php)
  *
  * Rendered by core/tpl/dolitmd_tmd_card_view.tpl.php (inherits its scope).
- * Expects: $object, $langs, $mailer (TmdMailer), $mailForm (mail: message or done, to, cc, subject, html, files)
+ * Expects: $object, $db, $user, $langs, $mailer (TmdMailer), $mailForm (mail: message or done, to, cc, subject, html,
+ *          files)
  */
 
 require_once DOL_DOCUMENT_ROOT . '/core/class/doleditor.class.php';
@@ -93,6 +94,13 @@ if (!$isDone) {
     print '<div class="opacitymedium marginbottomonly">' . $langs->trans('TmdSendMessageKeepsState') . '</div>';
 } elseif (empty($object->done)) {
     print '<div class="opacitymedium marginbottomonly">' . $langs->trans('TmdSendDoneSetsDone') . '</div>';
+} elseif ((int) $object->fk_user_done !== (int) $user->id) {
+    // Done already, by someone else (or without anyone): the one who sends becomes « Done by » (Tmd::setDoneBy())
+    $doneBy = new User($db);
+    $note   = (int) $object->fk_user_done > 0 && $doneBy->fetch((int) $object->fk_user_done) > 0
+        ? $langs->trans('TmdSendDoneSetsUserInstead', $doneBy->getFullName($langs))
+        : $langs->trans('TmdSendDoneSetsUser');
+    print '<div class="opacitymedium marginbottomonly">' . $note . '</div>';
 }
 print '<input type="submit" class="button button-save" value="' . dol_escape_htmltag($langs->trans('TmdSendDoneButton')) . '">';
 print ' <a class="button button-cancel" href="' . dol_escape_htmltag($_SERVER['PHP_SELF'] . '?id=' . $object->id) . '">' . $langs->trans('Cancel') . '</a>';

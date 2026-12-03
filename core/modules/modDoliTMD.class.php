@@ -322,6 +322,11 @@ class modDoliTMD extends DolibarrModules
         if (!$hadCategory) {
             $this->db->query('UPDATE ' . $this->db->prefix() . "user_param SET value = CONCAT('t.category,', value) WHERE param = 'MAIN_SELECTEDFIELDS_tmdlist_saturne' AND value NOT LIKE '%t.category%'");
         }
+        // The column « Done by », shown by default since who sent « request done » is kept there: shown the same way, once
+        if (!getDolGlobalInt('DOLITMD_LIST_USER_DONE_SHOWN')) {
+            $this->db->query('UPDATE ' . $this->db->prefix() . "user_param SET value = CONCAT('t.fk_user_done,', value) WHERE param = 'MAIN_SELECTEDFIELDS_tmdlist_saturne' AND value NOT LIKE '%t.fk_user_done%'");
+            dolibarr_set_const($this->db, 'DOLITMD_LIST_USER_DONE_SHOWN', 1, 'chaine', 0, '', $conf->entity);
+        }
 
         dolibarr_set_const($this->db, 'DOLITMD_VERSION', $this->version, 'chaine', 0, '', $conf->entity);
         dolibarr_set_const($this->db, 'DOLITMD_DB_VERSION', $this->version, 'chaine', 0, '', $conf->entity);

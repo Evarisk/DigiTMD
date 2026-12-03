@@ -296,7 +296,8 @@ class Dolitmd extends DolibarrApi
      *
      * As the button of the card: to the sender, in copy the people in To or in copy of the mail of the request and the
      * contacts of its ticket, the template « request done » filled, the documents of the request attached; in the
-     * conversation of the mail of the request. Every field is optional: what is not given is taken from there.
+     * conversation of the mail of the request. Every field is optional: what is not given is taken from there. Once
+     * sent, the request is done by the user of the API key (fk_user_done), even when it was done before.
      *
      * Example: { "cc": "a@example.com, b@example.com", "files": ["PB0099 IMDG.pdf"] }
      *
@@ -408,10 +409,11 @@ class Dolitmd extends DolibarrApi
         if (!$sent) {
             throw new RestException(500, 'Mail not sent: ' . $mailer->error);
         }
-        // « Request done » sent: the request is done; a message leaves the state as it is
-        if ($mail == 'done' && empty($this->tmd->done)) {
+        // « Request done » sent: the request is done, by the user of the API key even when someone else ticked done
+        // before; a message leaves the state as it is
+        if ($mail == 'done') {
             $this->quietly(function () {
-                return $this->tmd->setFlag(DolibarrApiAccess::$user, 'done', 1);
+                return $this->tmd->setDoneBy(DolibarrApiAccess::$user);
             });
         }
 
