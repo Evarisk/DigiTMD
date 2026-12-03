@@ -173,6 +173,10 @@ objet (et l'expéditeur, colonne à ajouter ; sans tiers connu, l'adresse s'affi
 - **Actions de masse** : Passer à Facturé, Passer à Fait, Passer en sous-traitance, Remettre en attente, Passer en
   demande erronée (avec confirmation), Fusionner, export, suppression.
 - Au-dessus : le nombre de demandes par état (mis à jour en direct) et les filtres rapides.
+- **Période de réception** : sous les filtres d'état, Toutes les dates, Ce mois-ci, Mois dernier, Ce trimestre,
+  Trimestre dernier, Cette année, Année dernière, sur la date de réception de la demande (une demande saisie à la main
+  est reçue le jour de sa saisie). Ils se combinent avec l'état (« Fait, à facturer » du mois dernier) et restent au tri
+  et au changement de page ; les dates choisies s'affichent dans le filtre de la colonne « Reçue le ».
 
 Une demande peut aussi être saisie à la main (Nouvelle demande TMD).
 
