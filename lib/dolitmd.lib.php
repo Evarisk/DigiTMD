@@ -229,6 +229,26 @@ function dolitmd_state_html(Tmd $object, bool $canWrite): string
 }
 
 /**
+ * Photo of a user alone, linked to its card, its name in the tooltip (column « Done by » of the list): each user read
+ * once per page
+ *
+ * @param  int    $userId User
+ * @return string         HTML of the photo, empty for an unknown user
+ */
+function dolitmd_user_photo_html(int $userId): string
+{
+    global $db;
+
+    static $photos = [];
+    if (!array_key_exists($userId, $photos)) {
+        $person          = new User($db);
+        $photos[$userId] = $person->fetch($userId) > 0 ? $person->getNomUrl(-2) : '';
+    }
+
+    return $photos[$userId];
+}
+
+/**
  * The user may create the thirdparty of an unknown sender from the list or the card of the requests
  *
  * @param  User $user User
