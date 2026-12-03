@@ -608,9 +608,9 @@ class Tmd extends SaturneObject
 
     /**
      * What the ticket of the request holds, read on the card: the mail of the request, then the messages of the ticket
-     * (answers received, mails sent, notes), the oldest first. Each file of the ticket goes with the message saved
-     * just before it (the mail handler saves the attachments right after the message), the messages of a request merged
-     * into this one included (TmdMerger::merge())
+     * (answers received, mails sent, notes), the oldest first. Each file of the ticket goes with its message, else with
+     * the mail received just before it (the mail handler saves the attachments right after the message), the messages of
+     * a request merged into this one included (TmdMerger::merge())
      *
      * @return array<int,array{id:int,code:string,title:string,date:int,message:string,files:array<int,array{name:string,size:int,path:string,fullname:string}>}> Empty without ticket; id: the event of the message, 0 for the mail of the request
      */
@@ -654,12 +654,17 @@ class Tmd extends SaturneObject
                 }
                 $title = $users[$userId] !== '' ? $langs->trans('TmdThreadMessageBy', $users[$userId]) : $langs->trans('Message');
             }
-            $thread[]  = ['id' => (int) $obj->id, 'code' => strtolower((string) $obj->code), 'title' => $title, 'date' => (int) $this->db->jdate($obj->datep), 'message' => (string) $obj->note, 'files' => []];
-            $created[] = (int) $this->db->jdate($obj->datec);
+            $thread[] = ['id' => (int) $obj->id, 'code' => strtolower((string) $obj->code), 'title' => $title, 'date' => (int) $this->db->jdate($obj->datep), 'message' => (string) $obj->note, 'files' => []];
+            // Only a mail received brings files the index does not tie to it: a mail sent or a note has its own files
+            // indexed, if any. The receipt, created right after the attachments of the request are saved, in the same
+            // second, took them
+            if ($obj->code === 'TICKET_MSG') {
+                $created[count($thread) - 1] = (int) $this->db->jdate($obj->datec);
+            }
         }
 
         // A file goes with its message, known by the index of the files (agenda_id: the attachments of an answer, the
-        // files of a message written from the ticket), else with the message created last before it: the messages are in
+        // files of a message written from the ticket), else with the mail received last before it: the messages are in
         // the order of their mails, a request merged into this one brings messages created before the ones already there
         $baseDir = $conf->ticket->multidir_output[$ticket->entity ?? $conf->entity] ?? $conf->ticket->dir_output;
         $dir     = $baseDir . '/' . dol_sanitizeFileName($ticket->ref);

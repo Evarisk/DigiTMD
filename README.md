@@ -55,7 +55,8 @@ numéro de suivi Dolibarr du ticket (mail écrit depuis le ticket), ou à la ré
 la demande dans son objet. La liste montre le nombre de réponses devant l'objet.
 
 Sur la fiche, le bloc « Demande du client » montre le mail puis les messages du ticket avec leurs pièces jointes
-(aperçu, téléchargement). **Tout télécharger**, au-dessus des pièces jointes d'un message, les récupère d'un coup : une
+(aperçu, téléchargement). Les pièces jointes d'un mail reçu restent sous ce mail, jamais sous un mail envoyé (l'accusé
+de réception) ni sous une note. **Tout télécharger**, au-dessus des pièces jointes d'un message, les récupère d'un coup : une
 archive ZIP s'il y en a plusieurs, le fichier lui-même s'il n'y en a qu'une.
 
 Un mail du fil d'une demande qui parle d'autre chose est une **nouvelle demande** : un client écrit souvent sa
