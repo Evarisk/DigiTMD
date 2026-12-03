@@ -552,6 +552,9 @@ class ActionsDolitmd
             // No thirdparty nor contact with the address of the sender: the address itself, so that the request is known,
             // and the button that creates its thirdparty
             $this->results[$key] = dolitmd_sender_html($object, dolitmd_can_create_thirdparty($user));
+        } elseif ($key === 'fk_user_done' && (int) $object->fk_user_done > 0) {
+            // Column « Done by »: the photo alone, the name in its tooltip, so that the column stays narrow
+            $this->results[$key] = dolitmd_user_photo_html((int) $object->fk_user_done);
         }
 
         return 0;
