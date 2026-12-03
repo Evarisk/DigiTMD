@@ -17,3 +17,7 @@
 -- before this one, on a table still without it
 ALTER TABLE llx_dolitmd_tmd ADD COLUMN category varchar(8) AFTER label;
 ALTER TABLE llx_dolitmd_tmd ADD INDEX idx_dolitmd_tmd_category (category);
+
+-- Date of reception of the requests made by hand (card, API) before it was filled at their creation: the day they were
+-- made, as the statistics count them, so the filters of the list on the period of reception find them
+UPDATE llx_dolitmd_tmd SET date_mail = date_creation WHERE date_mail IS NULL;

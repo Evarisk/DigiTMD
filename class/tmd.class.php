@@ -419,10 +419,16 @@ class Tmd extends SaturneObject
         // Not chosen: the one the subject names, else its country (mail received, form left empty, API)
         $this->category = self::normalizeCategory($this->category) ?? self::normalizeCategory(self::categoryFromMail((string) $this->label, ''));
 
-        // Deadline: the date of the mail (or today) plus the delay of the setup, 0 = no deadline
+        // Made by hand (card, API) with no mail: received today, as the statistics count it, so the filters of the list on
+        // the period of reception find it too
+        if (empty($this->date_mail)) {
+            $this->date_mail = dol_now();
+        }
+
+        // Deadline: the date of the mail plus the delay of the setup, 0 = no deadline
         $delay = getDolGlobalInt('DOLITMD_DELAY_DAYS', 15);
         if (empty($this->date_due) && $delay > 0) {
-            $base           = !empty($this->date_mail) ? (is_numeric($this->date_mail) ? (int) $this->date_mail : (int) $this->db->jdate($this->date_mail)) : dol_now();
+            $base           = is_numeric($this->date_mail) ? (int) $this->date_mail : (int) $this->db->jdate($this->date_mail);
             $this->date_due = dol_time_plus_duree($base, $delay, 'd');
         }
 
