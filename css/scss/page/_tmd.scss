@@ -31,6 +31,29 @@ $dt-missing-border: rgba(214, 69, 69, .28);
   }
 }
 
+// Quick filters: the states, then the periods of reception on a row of their own, closer to each other than to the cards
+.dolitmd-list-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 12px;
+
+  .saturne-list-presets {
+    align-items: center;
+    margin: 0;
+  }
+}
+
+// Name of the row of the periods, before its chips
+.dolitmd-list-filters-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #6b7280;
+  cursor: help;
+}
+
 // Cards of the states: a plain thin border all around, no coloured stripe on the left (Saturne draws one); the colour
 // of the state is carried by the tile of the picto only
 body#mainbody .dolitmd-list-banner .saturne-kpi-cards .saturne-kpi-card {
