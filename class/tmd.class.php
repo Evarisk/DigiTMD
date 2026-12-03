@@ -192,9 +192,10 @@ class Tmd extends SaturneObject
         'fk_facture'       => ['type' => 'integer:Facture:compta/facture/class/facture.class.php', 'label' => 'TmdInvoice', 'picto' => 'bill', 'enabled' => 'isModEnabled("invoice")', 'position' => 89, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'index' => 1, 'csslist' => 'nowraponall'],
         'email_from'       => ['type' => 'email',        'label' => 'TmdEmailFrom',     'enabled' => 1, 'position' => 90,  'notnull' => 0, 'visible' => -1, 'noedit' => 1, 'searchall' => 1, 'css' => 'minwidth300', 'csslist' => 'tdoverflowmax150'],
         // Who did the request: the one who sent « request done » from the card, else the one who ticked done (never the
-        // person the ticket is assigned to as such). A column of the list, next to the follow-up; on the card under done
+        // person the ticket is assigned to as such). A column of the list, next to the follow-up, the photo alone
+        // (ActionsDolitmd::saturnePrintFieldListLoopObject()); on the card under done, photo and name
         'date_done'        => ['type' => 'datetime',     'label' => 'TmdDateDone',      'enabled' => 1, 'position' => 66,  'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
-        'fk_user_done'     => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserDone', 'picto' => 'user', 'enabled' => 1, 'position' => 67, 'notnull' => 0, 'visible' => 5, 'noteditable' => 1, 'foreignkey' => 'user.rowid', 'csslist' => 'tdoverflowmax150', 'help' => 'TmdUserDoneHelp'],
+        'fk_user_done'     => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserDone', 'picto' => 'user', 'enabled' => 1, 'position' => 67, 'notnull' => 0, 'visible' => 5, 'noteditable' => 1, 'foreignkey' => 'user.rowid', 'csslist' => 'center', 'help' => 'TmdUserDoneHelp'],
         'date_invoiced'    => ['type' => 'datetime',     'label' => 'TmdDateInvoiced',  'enabled' => 1, 'position' => 140, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
         'fk_user_invoiced' => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserInvoiced', 'picto' => 'user', 'enabled' => 1, 'position' => 145, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'foreignkey' => 'user.rowid'],
         'message_id'       => ['type' => 'varchar(255)', 'label' => 'TmdMessageId',     'enabled' => 1, 'position' => 150, 'notnull' => 0, 'visible' => 0, 'noteditable' => 1],
