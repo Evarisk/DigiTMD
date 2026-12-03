@@ -144,11 +144,12 @@ if (empty($resHook)) {
             }
 
             if ($error === '') {
-                // « Request done » sent: the request is done (the ticket closed); a message leaves the state as it is
-                if ($mail == 'done' && empty($object->done)) {
+                // « Request done » sent: the request is done (the ticket closed), by the one who sent it even when someone
+                // else ticked done before; a message leaves the state as it is
+                if ($mail == 'done') {
                     // Closing the ticket prints warnings of the core 24 (Ticket::listeContact): never before the redirect
                     ob_start();
-                    $result = $object->setFlag($user, 'done', 1);
+                    $result = $object->setDoneBy($user);
                     ob_end_clean();
                     if ($result < 0) {
                         setEventMessages($object->error, $object->errors, 'warnings');
