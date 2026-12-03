@@ -191,8 +191,10 @@ class Tmd extends SaturneObject
         'date_last_reply'  => ['type' => 'datetime',     'label' => 'TmdDateLastReply', 'enabled' => 1, 'position' => 88,  'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1, 'csslist' => 'nowraponall'],
         'fk_facture'       => ['type' => 'integer:Facture:compta/facture/class/facture.class.php', 'label' => 'TmdInvoice', 'picto' => 'bill', 'enabled' => 'isModEnabled("invoice")', 'position' => 89, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'index' => 1, 'csslist' => 'nowraponall'],
         'email_from'       => ['type' => 'email',        'label' => 'TmdEmailFrom',     'enabled' => 1, 'position' => 90,  'notnull' => 0, 'visible' => -1, 'noedit' => 1, 'searchall' => 1, 'css' => 'minwidth300', 'csslist' => 'tdoverflowmax150'],
-        'date_done'        => ['type' => 'datetime',     'label' => 'TmdDateDone',      'enabled' => 1, 'position' => 130, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
-        'fk_user_done'     => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserDone', 'picto' => 'user', 'enabled' => 1, 'position' => 135, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'foreignkey' => 'user.rowid'],
+        // Who did the request: the one who sent « request done » from the card, else the one who ticked done (never the
+        // person the ticket is assigned to as such). A column of the list, next to the follow-up; on the card under done
+        'date_done'        => ['type' => 'datetime',     'label' => 'TmdDateDone',      'enabled' => 1, 'position' => 66,  'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
+        'fk_user_done'     => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserDone', 'picto' => 'user', 'enabled' => 1, 'position' => 67, 'notnull' => 0, 'visible' => 5, 'noteditable' => 1, 'foreignkey' => 'user.rowid', 'csslist' => 'tdoverflowmax150', 'help' => 'TmdUserDoneHelp'],
         'date_invoiced'    => ['type' => 'datetime',     'label' => 'TmdDateInvoiced',  'enabled' => 1, 'position' => 140, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
         'fk_user_invoiced' => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserInvoiced', 'picto' => 'user', 'enabled' => 1, 'position' => 145, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'foreignkey' => 'user.rowid'],
         'message_id'       => ['type' => 'varchar(255)', 'label' => 'TmdMessageId',     'enabled' => 1, 'position' => 150, 'notnull' => 0, 'visible' => 0, 'noteditable' => 1],
@@ -887,6 +889,28 @@ class Tmd extends SaturneObject
         }
 
         return $result;
+    }
+
+    /**
+     * Mail « request done » sent: the request is done by the one who sent it, whoever ticked done before (the person
+     * the ticket is assigned to, someone in the list). Not done yet: done now (its date, its ticket closed); already
+     * done: only who did it changes, its date is kept (the delays of the request do not move)
+     *
+     * @param  User $user User who sent the mail « request done »
+     * @return int        Return integer < 0 if KO, > 0 if OK
+     */
+    public function setDoneBy(User $user): int
+    {
+        if (empty($this->done)) {
+            return $this->setFlag($user, 'done', 1);
+        }
+        if ($user->id <= 0 || (int) $this->fk_user_done === (int) $user->id) {
+            return 1;
+        }
+        // Done stays ticked: stampFlags() keeps the one given here
+        $this->fk_user_done = $user->id;
+
+        return $this->update($user);
     }
 
     /**
