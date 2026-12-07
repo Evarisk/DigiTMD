@@ -131,8 +131,14 @@ class TmdInbox
         }
 
         $state  = (int) $tmd->status;
-        $levels = [Tmd::STATUS_PENDING => 'warning', Tmd::STATUS_SUBCONTRACTED => 'info', Tmd::STATUS_DONE => 'ok', Tmd::STATUS_INVOICED => 'ok', Tmd::STATUS_ERRONEOUS => 'neutral'];
+        $levels = [Tmd::STATUS_PENDING => 'warning', Tmd::STATUS_DONE => 'ok', Tmd::STATUS_ERRONEOUS => 'neutral'];
         $badges = [['label' => $langs->transnoentities(Tmd::STATE_LABELS[$state] ?? 'TmdStatusPending'), 'level' => $levels[$state] ?? 'neutral']];
+        if (!empty($tmd->subcontracted)) {
+            $badges[] = ['label' => $langs->transnoentities('TmdSubcontracted'), 'level' => 'info'];
+        }
+        if ((int) $tmd->invoiced !== Tmd::INVOICE_NONE) {
+            $badges[] = ['label' => $langs->transnoentities(Tmd::INVOICE_LABELS[(int) $tmd->invoiced] ?? 'TmdInvoiceNone'), 'level' => $tmd->isBilled() ? 'ok' : 'neutral'];
+        }
         if ($tmd->isLate()) {
             $badges[] = ['label' => $langs->transnoentities('TmdLate'), 'level' => 'danger'];
         }
@@ -148,7 +154,7 @@ class TmdInbox
             }
         }
         // The deadline of a request still to do only
-        if (!empty($tmd->date_due) && empty($tmd->done) && !in_array($state, Tmd::STATES_ASIDE, true)) {
+        if (!empty($tmd->date_due) && empty($tmd->done) && empty($tmd->subcontracted) && !in_array($state, Tmd::STATES_ASIDE, true)) {
             $due     = is_numeric($tmd->date_due) ? (int) $tmd->date_due : (int) $this->db->jdate($tmd->date_due);
             $lines[] = $langs->transnoentities('TmdDateDue') . ' : ' . dol_print_date($due, 'day', 'tzuserrel');
         }
