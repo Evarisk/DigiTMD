@@ -100,15 +100,39 @@ Le module doit être désactivé puis réactivé après la mise à jour (context
 ### Délais et retards
 
 Chaque demande reçoit une échéance : date de réception plus le délai de la configuration (15 jours par défaut,
-0 = pas d'échéance, modifiable sur la fiche). Une demande pas faite dont l'échéance est passée est **en retard** :
-badge rouge dans la liste et sur la fiche, carte et filtre rapide « En retard ».
+0 = pas d'échéance, modifiable sur la fiche). Une demande saisie à la main après coup (date de réception passée) part
+du jour de sa saisie : elle n'est pas en retard dès son enregistrement. Une demande pas faite, ni sous-traitée, dont
+l'échéance est passée est **en retard** : badge rouge dans la liste et sur la fiche, carte et filtre rapide « En retard ».
+
+### Sous-traitance
+
+Une information à part de l'état et de la facturation : une demande peut être sous-traitée, faite et facturée. Case
+**Sous-traitance** (picto violet de la colonne Suivi, action de masse, fiche), avec le **sous-traitant** (tiers
+fournisseur), son **numéro** (PB00xx) et le **coût** : de quoi rapprocher la facture du sous-traitant de la
+refacturation. Cochée, la demande reprend le sous-traitant et le coût de la dernière demande sous-traitée s'ils sont
+vides ; elle n'est jamais en retard, son ticket est fermé, et « Faite par » montre le sous-traitant, jamais la personne
+qui a coché Fait.
 
 ### Facturation
 
-Action de masse **Créer les factures** : une facture brouillon par tiers, une ligne par demande (service choisi dans la
-configuration, à son prix pour le tiers ; référence de la demande, objet et ticket en description). Les demandes passent
-à Facturé et gardent leur facture ; une facture brouillon supprimée les remet à Fait. Une demande sans tiers, déjà
-sur une facture ou erronée est laissée de côté.
+La facturation d'une demande se lit **uniquement sur sa facture**, elle ne se coche jamais : Non facturée, Facture en
+brouillon, Facturée (facture validée, date et auteur de la facture), Payée. Elle suit la facture (validée, remise en
+brouillon, payée, rouverte, abandonnée, supprimée : déclencheurs des factures, relue aussi à l'affichage de la liste,
+de la fiche, des statistiques, par l'API et la tâche planifiée). Changer l'état ou la sous-traitance d'une demande ne
+touche pas à sa facturation. Une facture abandonnée ou supprimée rend la demande à facturer de nouveau. Les demandes
+cochées « Facturé » à la main avant ce fonctionnement, sans facture liée, restent **Facturée (sans facture liée)** et ne
+sont jamais refacturées.
+
+Action de masse **Créer les factures** : une facture brouillon par tiers (ou **une par demande** pour les tiers choisis
+dans la configuration), service de la configuration à son prix pour le tiers. Les demandes gardent leur état, leur
+sous-traitance et « Faite par ». En-tête : le **projet** de la configuration, la **réf. client** (le n° de commande des
+demandes quand elles ont toutes le même, toujours pour une facture par demande ; sinon celle de la dernière facture du
+tiers), les **conditions et le mode de règlement** du tiers (sinon ceux de sa dernière facture), la **période
+facturée** en note publique (du premier jour du mois de la première demande au dernier jour du mois de la dernière).
+Lignes : ce dont le client a besoin pour retrouver sa demande, rien d'interne (ni sous-traitance, ni ticket, ni objet
+du mail, ni référence TMD) : n° de document, n° de commande, mode (catégorie) et destination, date et adresse du
+demandeur. Option **Regrouper par demandeur** : une ligne par demandeur, quantité = nombre de demandes, chacune listée.
+Une demande sans tiers, erronée ou déjà sur une facture (non abandonnée) est laissée de côté.
 
 ### Documents et page de suivi client
 
@@ -146,17 +170,21 @@ jamais proposé aux modèles.
 
 ### Liste des demandes TMD
 
-Menu DoliTMD (liste générique de Saturne) : tiers, état, suivi, faite par, ID nomeref de la demande, ticket,
-objet (et l'expéditeur, colonne à ajouter ; sans tiers connu, l'adresse s'affiche dans la colonne Tiers).
+Menu DoliTMD (liste générique de Saturne) : tiers, état, suivi, faite par, document nomeref, n° de document, n° de
+commande, destination, ticket, objet (et l'expéditeur, colonne à ajouter ; sans tiers connu, l'adresse s'affiche dans la
+colonne Tiers ; colonnes Facturation, Sous-traitant, N° du sous-traitant, Coût de sous-traitance à ajouter).
 
-- **État** (En attente, Sous-traitance, Fait, Facturé, Demande erronée) : choisi directement dans la liste, aux couleurs
-  de son badge. **Demande erronée** : un mail qui n'est pas une demande ; grisée dans la liste, jamais en retard ni
-  facturée, son ticket est annulé ; sur sa page de suivi, le client la voit « Clôturée ».
-- **Suivi** : deux pictos, Fait et Facturé, changés d'un clic. Facturé implique Fait (cocher Facturé coche Fait,
-  décocher Fait décoche Facturé) ; l'état suit.
+- **État** (En attente, Fait, Demande erronée) : l'avancement seul, choisi directement dans la liste, aux couleurs de son
+  badge. **Demande erronée** : un mail qui n'est pas une demande ; grisée dans la liste, jamais en retard ni facturée,
+  son ticket est annulé ; sur sa page de suivi, le client la voit « Clôturée ».
+- **Suivi** : trois pictos, Fait et Sous-traitance changés d'un clic, chacun seul ; Facturation lue sur la facture
+  (rouge non facturée, ambre brouillon, bleu facturée, vert d'eau payée), suivie du lien vers la facture.
 - **Faite par** : qui a fait la demande, c'est-à-dire qui a envoyé « demande traitée » depuis la fiche ; sans ce mail,
-  qui a coché Fait. Jamais la personne assignée au ticket en tant que telle.
-- **ID nomeref** : saisi directement dans la liste (Entrée enregistre, Échap annule). Vide, il prend tout seul le nom
+  qui a coché Fait ; le sous-traitant d'une demande sous-traitée. Jamais la personne assignée au ticket en tant que telle.
+- **N° de document, N° de commande, Destination** : repris sur la facture. Le n° de document et la destination se
+  remplissent tout seuls s'ils sont vides, depuis le nom du document nomeref (« PB2 ADR BULGARIE X1667682 » → X1667682,
+  Bulgarie), sinon depuis l'objet du mail (« DEMANDE DGD X1671637 PANAMA »).
+- **Document nomeref** : saisi directement dans la liste (Entrée enregistre, Échap annule). Vide, il prend tout seul le nom
   complet, sans l'extension, du premier document de l'onglet Documents dont le nom contient un identifiant nomeref
   (« PB2 ADR BULGARIE X1667682.pdf » → PB2 ADR BULGARIE X1667682) ; ce document donne aussi la catégorie si elle est
   vide. Un ID réduit au seul identifiant (règle précédente) est remplacé par le nom de son document. Un document dont
@@ -168,16 +196,22 @@ objet (et l'expéditeur, colonne à ajouter ; sans tiers connu, l'adresse s'affi
   (« DEMANDE DGD X1234567 PANAMA »). Le pays cité dans l'objet compte d'abord : un pays d'Europe seul n'y décide rien
   (le texte n'est pas lu, l'adresse d'une signature ne compte pas). Les demandes sans catégorie sont relues par la
   tâche planifiée.
-- **Ticket** : une demande qui passe à Fait (ou Facturé) ou en Sous-traitance ferme son ticket (résolu : le
-  sous-traitant répond au client, la boîte TMD en copie, et sa réponse arrive quand même dans le fil) ; une demande
-  erronée ou supprimée l'annule, sans mail ; remise En attente, elle le rouvre.
-- **Actions de masse** : Passer à Facturé, Passer à Fait, Passer en sous-traitance, Remettre en attente, Passer en
-  demande erronée (avec confirmation), Fusionner, export, suppression.
-- Au-dessus : le nombre de demandes par état (mis à jour en direct) et les filtres rapides.
-- **Période de réception** : sous les filtres d'état, Toutes les dates, Ce mois-ci, Mois dernier, Ce trimestre,
-  Trimestre dernier, Cette année, Année dernière, sur la date de réception de la demande (une demande saisie à la main
-  est reçue le jour de sa saisie). Ils se combinent avec l'état (« Fait, à facturer » du mois dernier) et restent au tri
-  et au changement de page ; les dates choisies s'affichent dans le filtre de la colonne « Reçue le ».
+- **Ticket** : une demande qui passe à Fait ou en Sous-traitance ferme son ticket (résolu : le sous-traitant répond au
+  client, la boîte TMD en copie, et sa réponse arrive quand même dans le fil) ; une demande erronée ou supprimée
+  l'annule, sans mail ; remise En attente (et pas sous-traitée), elle le rouvre. La facture n'y touche pas.
+- **Actions de masse** : Créer les factures, Passer à Fait, Remettre en attente, Passer en demande erronée, Passer en
+  sous-traitance, Retirer la sous-traitance (avec confirmation), Fusionner, export, suppression.
+- Au-dessus : les cartes En retard, En attente, Fait, Sous-traitées, À facturer (faites, facture pas encore validée),
+  Facturées, Payées, Erronées (mises à jour en direct), puis les filtres rapides : l'état, le suivi (Sous-traitées,
+  À facturer, Facture en brouillon, Facturées, Payées), la période.
+- **Période de réception** : sous les filtres d'état et de suivi, Toutes les dates, Ce mois-ci, Mois dernier, Ce
+  trimestre, Trimestre dernier, Cette année, Année dernière, sur la date de réception de la demande (une demande saisie à
+  la main est reçue le jour de sa saisie). Ils se combinent avec l'état et le suivi (« À facturer » du mois dernier) et
+  restent au tri et au changement de page ; les dates choisies s'affichent dans le filtre de la colonne « Reçue le ».
+
+Un expéditeur inconnu (aucun tiers ni contact n'a son adresse) est rattaché au tiers de ses demandes précédentes, sinon
+au seul tiers dont l'adresse ou les contacts sont de son domaine d'entreprise (jamais gmail & co) ; plusieurs tiers du
+même domaine (les sites d'un client) : la demande reste sans tiers, à rattacher à la main.
 
 Une demande peut aussi être saisie à la main (Nouvelle demande TMD).
 
@@ -201,6 +235,9 @@ fusionnées) ne comptent jamais.
 
 Menu DoliTMD → Configuration DoliTMD (droit « Accéder à la configuration du module DoliTMD »), ou Configuration >
 Modules > DoliTMD : la boîte mail des demandes TMD et les personnes à qui les tickets sont attribués.
+
+**Facturation** : le service facturé, le projet des factures, les tiers facturés une facture par demande (n° de
+commande en réf. client), le regroupement des lignes par demandeur.
 
 **Adresse d'expédition des mails** : tous les mails de DoliTMD partent de l'adresse choisie (accusé de réception,
 rappel des retards, messages et « demande traitée » de la fiche, et les mails du module Ticket pour les tickets des
