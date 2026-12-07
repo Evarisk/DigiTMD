@@ -21,3 +21,23 @@ ALTER TABLE llx_dolitmd_tmd ADD INDEX idx_dolitmd_tmd_category (category);
 -- Date of reception of the requests made by hand (card, API) before it was filled at their creation: the day they were
 -- made, as the statistics count them, so the filters of the list on the period of reception find them
 UPDATE llx_dolitmd_tmd SET date_mail = date_creation WHERE date_mail IS NULL;
+
+-- Subcontracting apart from the state (a request may be subcontracted, done and invoiced), with its subcontractor, its
+-- number and its cost; what the customer reads on the invoice to find its request: number of the document, purchase
+-- order, destination
+ALTER TABLE llx_dolitmd_tmd ADD COLUMN subcontracted smallint DEFAULT 0 NOT NULL AFTER fk_user_done;
+ALTER TABLE llx_dolitmd_tmd ADD COLUMN fk_subcontractor integer AFTER subcontracted;
+ALTER TABLE llx_dolitmd_tmd ADD COLUMN subcontractor_ref varchar(64) AFTER fk_subcontractor;
+ALTER TABLE llx_dolitmd_tmd ADD COLUMN subcontractor_cost double(24,8) AFTER subcontractor_ref;
+ALTER TABLE llx_dolitmd_tmd ADD COLUMN doc_ref varchar(32) AFTER software_ref;
+ALTER TABLE llx_dolitmd_tmd ADD COLUMN order_ref varchar(64) AFTER doc_ref;
+ALTER TABLE llx_dolitmd_tmd ADD COLUMN destination varchar(128) AFTER order_ref;
+ALTER TABLE llx_dolitmd_tmd ADD INDEX idx_dolitmd_tmd_subcontracted (subcontracted);
+
+-- Former state « Subcontracted » (3): the tick, the request done (handed to the subcontractor, its ticket closed), by
+-- nobody of ours
+UPDATE llx_dolitmd_tmd SET subcontracted = 1, status = 1, done = 1, date_done = COALESCE(date_done, tms), fk_user_done = NULL WHERE status = 3;
+-- Former state « Invoiced » (2): done; its invoicing is read on its invoice (Tmd::refreshInvoiceStates, run by init())
+UPDATE llx_dolitmd_tmd SET status = 1 WHERE status = 2;
+-- Ticked « invoiced » by hand, without invoice: kept invoiced (4), never invoiced again
+UPDATE llx_dolitmd_tmd SET invoiced = 4 WHERE invoiced = 1 AND (fk_facture IS NULL OR fk_facture = 0);
