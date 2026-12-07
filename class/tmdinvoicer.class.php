@@ -202,9 +202,8 @@ class TmdInvoicer
     {
         global $langs;
 
-        $parts = ['<strong>' . dol_escape_htmltag($this->transportDocument($tmd)) . '</strong>'];
-        // The order of the customer: its number (nomeref ID), else the name of its document read before it was apart
-        $order = trim((string) $tmd->doc_ref) !== '' ? trim((string) $tmd->doc_ref) : trim((string) $tmd->software_ref);
+        $parts = ['<strong>' . dol_escape_htmltag($this->requestNumber($tmd)) . '</strong>'];
+        $order = $this->documentNumber($tmd);
         if ($order !== '') {
             $parts[] = $langs->transnoentities('TmdInvoiceOrder', dol_escape_htmltag($order));
         }
@@ -221,20 +220,33 @@ class TmdInvoicer
     }
 
     /**
-     * Number of the transport document of a request (the DGD): the one of the subcontractor (PB00xx), else the
-     * reference of the request
+     * Number of a request for the customer: the one of the subcontractor (PB00xx), else the reference of the request.
+     * « Request number » on its line of its own, the head of the request in the line grouped
      *
      * @param  Tmd    $tmd Request
      * @return string
      */
-    public function transportDocument(Tmd $tmd): string
+    public function requestNumber(Tmd $tmd): string
     {
         return trim((string) $tmd->subcontractor_ref) !== '' ? trim((string) $tmd->subcontractor_ref) : (string) $tmd->ref;
     }
 
     /**
-     * A request on a line of its own, as the model of the invoices: its document and order number, its transport
-     * document, its mode, destination and date of processing (« done on »), its requester. A part unknown is left out
+     * Number of the document of the request (nomeref ID: X1674387, EV00001699), else the name of its document read
+     * before it was apart. « Reference of the document » on its line of its own, « Cde » in the line grouped
+     *
+     * @param  Tmd    $tmd Request
+     * @return string
+     */
+    public function documentNumber(Tmd $tmd): string
+    {
+        return trim((string) $tmd->doc_ref) !== '' ? trim((string) $tmd->doc_ref) : trim((string) $tmd->software_ref);
+    }
+
+    /**
+     * A request on a line of its own, one information per line: its number (requestNumber(), in bold), the reference
+     * of its document (documentNumber()), its type (mode), its destination, its date (of processing: « done on »), its
+     * requester. A part unknown is left out
      *
      * @param  Tmd    $tmd Request
      * @return string      HTML, a few lines
@@ -243,20 +255,20 @@ class TmdInvoicer
     {
         global $langs;
 
-        $document = dol_escape_htmltag($this->transportDocument($tmd));
-        $order    = trim((string) $tmd->doc_ref) !== '' ? trim((string) $tmd->doc_ref) : trim((string) $tmd->software_ref);
-        $lines    = ['<strong>' . $document . '</strong>' . ($order !== '' ? ' - ' . $langs->transnoentities('TmdInvoiceOrderNumber', '<strong>' . dol_escape_htmltag($order) . '</strong>') : '')];
-        $lines[]  = $langs->transnoentities('TmdInvoiceTransportDoc', $document);
-        $route    = array_filter([(string) Tmd::normalizeCategory($tmd->category), dol_escape_htmltag(trim((string) $tmd->destination))]);
-        $done     = $this->time($tmd->date_done);
-        if ($done > 0) {
-            $route[] = $langs->transnoentities('TmdInvoiceProcessedOn', dol_print_date($done, 'day'));
-        }
-        if (!empty($route)) {
-            $lines[] = implode(' - ', $route);
-        }
-        if (trim((string) $tmd->email_from) !== '') {
-            $lines[] = $langs->transnoentities('TmdInvoiceRequester', dol_escape_htmltag(trim((string) $tmd->email_from)));
+        $done  = $this->time($tmd->date_done);
+        $parts = [
+            'TmdInvoiceRequestNumber' => '<strong>' . dol_escape_htmltag($this->requestNumber($tmd)) . '</strong>',
+            'TmdInvoiceDocumentRef'   => dol_escape_htmltag($this->documentNumber($tmd)),
+            'TmdInvoiceType'          => dol_escape_htmltag((string) Tmd::normalizeCategory($tmd->category)),
+            'TmdInvoiceDestination'   => dol_escape_htmltag(trim((string) $tmd->destination)),
+            'TmdInvoiceDate'          => $done > 0 ? dol_print_date($done, 'day') : '',
+            'TmdInvoiceRequester'     => dol_escape_htmltag(trim((string) $tmd->email_from)),
+        ];
+        $lines = [];
+        foreach ($parts as $key => $value) {
+            if ($value !== '') {
+                $lines[] = $langs->transnoentities($key, $value);
+            }
         }
 
         return implode('<br>', $lines);
