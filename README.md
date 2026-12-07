@@ -108,8 +108,8 @@ l'échéance est passée est **en retard** : badge rouge dans la liste et sur la
 
 Une information à part de l'état et de la facturation : une demande peut être sous-traitée, faite et facturée. Case
 **Sous-traitance** (picto violet de la colonne Suivi, action de masse, fiche), avec le **sous-traitant** (tiers
-fournisseur), son **numéro** (PB00xx) et le **coût** : de quoi rapprocher la facture du sous-traitant de la
-refacturation. Cochée, la demande reprend le sous-traitant et le coût de la dernière demande sous-traitée s'ils sont
+fournisseur), le **n° de document du sous-traitant** (PB00xx, en tête de la ligne de facture) et le **coût** : de quoi
+rapprocher la facture du sous-traitant de la refacturation. Cochée, la demande reprend le sous-traitant et le coût de la dernière demande sous-traitée s'ils sont
 vides ; elle n'est jamais en retard, son ticket est fermé, et « Faite par » montre le sous-traitant, jamais la personne
 qui a coché Fait.
 
@@ -125,14 +125,24 @@ sont jamais refacturées.
 
 Action de masse **Créer les factures** : une facture brouillon par tiers (ou **une par demande** pour les tiers choisis
 dans la configuration), service de la configuration à son prix pour le tiers. Les demandes gardent leur état, leur
-sous-traitance et « Faite par ». En-tête : le **projet** de la configuration, la **réf. client** (le n° de commande des
+sous-traitance et « Faite par ». En-tête : le **projet** de la configuration, la **réf. client** (le bon de commande des
 demandes quand elles ont toutes le même, toujours pour une facture par demande ; sinon celle de la dernière facture du
-tiers), les **conditions et le mode de règlement** du tiers (sinon ceux de sa dernière facture), la **période
-facturée** en note publique (du premier jour du mois de la première demande au dernier jour du mois de la dernière).
-Lignes : ce dont le client a besoin pour retrouver sa demande, rien d'interne (ni sous-traitance, ni ticket, ni objet
-du mail, ni référence TMD) : n° de document, n° de commande, mode (catégorie) et destination, date et adresse du
-demandeur. Option **Regrouper par demandeur** : une ligne par demandeur, quantité = nombre de demandes, chacune listée.
-Une demande sans tiers, erronée ou déjà sur une facture (non abandonnée) est laissée de côté.
+tiers), les **conditions et le mode de règlement** du tiers (sinon ceux de sa dernière facture).
+
+Lignes, comme les factures faites à la main, avec ce dont le client a besoin pour retrouver sa demande et rien d'autre
+(ni ticket, ni objet du mail) : une ligne par demande, la plus récente d'abord, au libellé du service :
+
+```text
+PB0094 - Cde X1675577 - Thaïlande / IATA - 20/11/2026
+Demandeur : demandeur@client.example
+```
+
+En gras, le n° de document : celui du sous-traitant (PB00xx), sinon la référence de la demande ; puis le n° de commande
+(Cde), la destination et le mode (catégorie), la date de la demande. Option **Regrouper par demandeur** : une seule
+ligne, quantité = nombre de demandes ; sa description donne la description du service, « Détail des N DGD par
+demandeur », chaque demandeur (et son nombre de DGD) suivi de ses demandes au même format, puis la période facturée
+(« (Du 01/10/2026 au 31/10/2026) », du premier jour du mois de la première demande au dernier jour du mois de la
+dernière). Une demande sans tiers, erronée ou déjà sur une facture (non abandonnée) est laissée de côté.
 
 ### Documents et page de suivi client
 
@@ -170,9 +180,9 @@ jamais proposé aux modèles.
 
 ### Liste des demandes TMD
 
-Menu DoliTMD (liste générique de Saturne) : tiers, état, suivi, faite par, document nomeref, n° de document, n° de
+Menu DoliTMD (liste générique de Saturne) : tiers, état, suivi, faite par, document nomeref, n° de commande, bon de
 commande, destination, ticket, objet (et l'expéditeur, colonne à ajouter ; sans tiers connu, l'adresse s'affiche dans la
-colonne Tiers ; colonnes Facturation, Sous-traitant, N° du sous-traitant, Coût de sous-traitance à ajouter).
+colonne Tiers ; colonnes Facturation, Sous-traitant, N° de document du sous-traitant, Coût de sous-traitance à ajouter).
 
 - **État** (En attente, Fait, Demande erronée) : l'avancement seul, choisi directement dans la liste, aux couleurs de son
   badge. **Demande erronée** : un mail qui n'est pas une demande ; grisée dans la liste, jamais en retard ni facturée,
@@ -181,9 +191,9 @@ colonne Tiers ; colonnes Facturation, Sous-traitant, N° du sous-traitant, Coût
   (rouge non facturée, ambre brouillon, bleu facturée, vert d'eau payée), suivie du lien vers la facture.
 - **Faite par** : qui a fait la demande, c'est-à-dire qui a envoyé « demande traitée » depuis la fiche ; sans ce mail,
   qui a coché Fait ; le sous-traitant d'une demande sous-traitée. Jamais la personne assignée au ticket en tant que telle.
-- **N° de document, N° de commande, Destination** : repris sur la facture. Le n° de document et la destination se
-  remplissent tout seuls s'ils sont vides, depuis le nom du document nomeref (« PB2 ADR BULGARIE X1667682 » → X1667682,
-  Bulgarie), sinon depuis l'objet du mail (« DEMANDE DGD X1671637 PANAMA »).
+- **N° de commande, Bon de commande, Destination** : repris sur la facture (Cde, réf. client, destination). Le n° de
+  commande et la destination se remplissent tout seuls s'ils sont vides, depuis le nom du document nomeref
+  (« PB2 ADR BULGARIE X1667682 » → X1667682, Bulgarie), sinon depuis l'objet du mail (« DEMANDE DGD X1671637 PANAMA »).
 - **Document nomeref** : saisi directement dans la liste (Entrée enregistre, Échap annule). Vide, il prend tout seul le nom
   complet, sans l'extension, du premier document de l'onglet Documents dont le nom contient un identifiant nomeref
   (« PB2 ADR BULGARIE X1667682.pdf » → PB2 ADR BULGARIE X1667682) ; ce document donne aussi la catégorie si elle est
@@ -236,7 +246,7 @@ fusionnées) ne comptent jamais.
 Menu DoliTMD → Configuration DoliTMD (droit « Accéder à la configuration du module DoliTMD »), ou Configuration >
 Modules > DoliTMD : la boîte mail des demandes TMD et les personnes à qui les tickets sont attribués.
 
-**Facturation** : le service facturé, le projet des factures, les tiers facturés une facture par demande (n° de
+**Facturation** : le service facturé, le projet des factures, les tiers facturés une facture par demande (bon de
 commande en réf. client), le regroupement des lignes par demandeur.
 
 **Adresse d'expédition des mails** : tous les mails de DoliTMD partent de l'adresse choisie (accusé de réception,
