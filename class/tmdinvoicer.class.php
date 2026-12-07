@@ -19,7 +19,8 @@
  * \file    class/tmdinvoicer.class.php
  * \ingroup dolitmd
  * \brief   Invoices of the TMD requests: one draft invoice per thirdparty (or per request for the thirdparties chosen in
- *          the setup), one line per request (or per requester) with what the customer needs to find it again
+ *          the setup), one line per request (or one for all, detailed per requester) with what the customer needs to
+ *          find it again
  */
 
 // Load Dolibarr libraries
@@ -67,8 +68,8 @@ class TmdInvoicer
 
     /**
      * One draft invoice per thirdparty for the requests given (one per request for the thirdparties of the setup
-     * DOLITMD_INVOICE_PER_REQUEST_SOCIDS), one line per request with the service of the setup (one per requester with
-     * DOLITMD_INVOICE_GROUP_BY_REQUESTER). The requests keep their invoice, their invoicing follows it (a draft first,
+     * DOLITMD_INVOICE_PER_REQUEST_SOCIDS), one line per request with the service of the setup (one for all, detailed per
+     * requester, with DOLITMD_INVOICE_GROUP_BY_REQUESTER). The requests keep their invoice, their invoicing follows it (a draft first,
      * invoiced once it is validated, paid): their state, done, subcontracted and ticket stay as they are. A request
      * erroneous, deleted, without thirdparty, or with an invoice already (not abandoned) is left aside.
      *
@@ -170,7 +171,7 @@ class TmdInvoicer
      * last day of the month of the last one
      *
      * @param  Tmd[]  $requests Requests of the invoice
-     * @return string           « Period invoiced: from … to … », empty when no date is known
+     * @return string           « (From … to …) », empty when no date is known
      */
     protected function periodText(array $requests): string
     {
@@ -189,79 +190,91 @@ class TmdInvoicer
     }
 
     /**
-     * What the customer reads of a request on the invoice, never anything of ours (subcontracting, ticket, subject of
-     * the mail, reference of the request): its document, its purchase order, its mode and destination, when and by whom
-     * it was asked
+     * What the customer reads of a request on the invoice, as the invoices made by hand: « PB0094 - Cde X1675577 -
+     * Thaïlande / IATA - 20/11/2026 ». The number of the document in bold: the one of the subcontractor (PB00xx), else
+     * the reference of the request; then the order of the customer (Cde), the destination and the mode, the date of the
+     * request. Nothing else of ours (ticket, subject of the mail, subcontracting as such)
      *
-     * @param  Tmd    $tmd       Request
-     * @param  bool   $requester With the requester (a line per request; not when the line is the one of the requester)
-     * @return string            One line of text
+     * @param  Tmd    $tmd Request
+     * @return string      HTML, on one line
      */
-    public function requestText(Tmd $tmd, bool $requester = true): string
+    public function requestText(Tmd $tmd): string
     {
         global $langs;
 
-        $parts = [];
-        if (trim((string) $tmd->doc_ref) !== '') {
-            $parts[] = $langs->transnoentities('TmdDocRef') . ' : ' . trim((string) $tmd->doc_ref);
-        } elseif (trim((string) $tmd->software_ref) !== '') {
-            // The name of the document of the customer, before its number was read apart
-            $parts[] = $langs->transnoentities('TmdDocument') . ' : ' . trim((string) $tmd->software_ref);
+        $document = trim((string) $tmd->subcontractor_ref) !== '' ? trim((string) $tmd->subcontractor_ref) : (string) $tmd->ref;
+        $parts    = ['<strong>' . dol_escape_htmltag($document) . '</strong>'];
+        // The order of the customer: its number (nomeref ID), else the name of its document read before it was apart
+        $order = trim((string) $tmd->doc_ref) !== '' ? trim((string) $tmd->doc_ref) : trim((string) $tmd->software_ref);
+        if ($order !== '') {
+            $parts[] = $langs->transnoentities('TmdInvoiceOrder', dol_escape_htmltag($order));
         }
-        if (trim((string) $tmd->order_ref) !== '') {
-            $parts[] = $langs->transnoentities('TmdOrderRef') . ' : ' . trim((string) $tmd->order_ref);
-        }
-        $route = trim(implode(' – ', array_filter([(string) Tmd::normalizeCategory($tmd->category), trim((string) $tmd->destination)])));
+        $route = implode(' / ', array_filter([trim((string) $tmd->destination), (string) Tmd::normalizeCategory($tmd->category)]));
         if ($route !== '') {
-            $parts[] = $route;
+            $parts[] = dol_escape_htmltag($route);
         }
-        $date  = $this->time($tmd->date_mail);
-        $asked = $date > 0 ? $langs->transnoentities('TmdInvoiceAskedOn', dol_print_date($date, 'day')) : '';
-        if ($requester && trim((string) $tmd->email_from) !== '') {
-            $asked = trim($asked . ' ' . $langs->transnoentities('TmdInvoiceAskedBy', trim((string) $tmd->email_from)));
-        }
-        if ($asked !== '') {
-            $parts[] = $asked;
+        $date = $this->time($tmd->date_mail);
+        if ($date > 0) {
+            $parts[] = dol_print_date($date, 'day');
         }
 
-        return implode(' · ', $parts);
+        return implode(' - ', $parts);
     }
 
     /**
-     * Lines of the invoice: one per request, by date of reception, or one per requester (setup), the requests of each
-     * listed in its description, as the invoices made by hand did
+     * Lines of the invoice, as the invoices made by hand. One per request, the most recent first: the request, then its
+     * requester. Or, grouped by requester (setup), one line for all of them, its quantity their number: the description
+     * of the service, the requests of each requester (in the order of their first one), then the period invoiced
      *
-     * @param  Tmd[] $requests Requests of the invoice
+     * @param  Tmd[]        $requests Requests of the invoice
+     * @param  Product|null $product  Service invoiced (its description opens the line grouped)
      * @return array<int,array{desc:string,qty:int,requests:Tmd[]}>
      */
-    public function invoiceLines(array $requests): array
+    public function invoiceLines(array $requests, ?Product $product = null): array
     {
         global $langs;
 
-        usort($requests, fn (Tmd $a, Tmd $b): int => [$this->time($a->date_mail), (int) $a->id] <=> [$this->time($b->date_mail), (int) $b->id]);
         if (!getDolGlobalInt('DOLITMD_INVOICE_GROUP_BY_REQUESTER')) {
-            return array_map(fn (Tmd $tmd): array => ['desc' => $this->requestText($tmd), 'qty' => 1, 'requests' => [$tmd]], $requests);
+            usort($requests, fn (Tmd $a, Tmd $b): int => [$this->time($b->date_mail), (int) $b->id] <=> [$this->time($a->date_mail), (int) $a->id]);
+
+            return array_map(function (Tmd $tmd) use ($langs): array {
+                $desc = $this->requestText($tmd);
+                if (trim((string) $tmd->email_from) !== '') {
+                    $desc .= '<br>' . $langs->transnoentities('TmdInvoiceRequester', dol_escape_htmltag(trim((string) $tmd->email_from)));
+                }
+
+                return ['desc' => $desc, 'qty' => 1, 'requests' => [$tmd]];
+            }, $requests);
         }
 
+        usort($requests, fn (Tmd $a, Tmd $b): int => [$this->time($a->date_mail), (int) $a->id] <=> [$this->time($b->date_mail), (int) $b->id]);
         $perRequester = [];
         foreach ($requests as $tmd) {
             $perRequester[strtolower(trim((string) $tmd->email_from))][] = $tmd;
         }
-        $lines = [];
+        $desc = [];
+        if ($product !== null && trim((string) $product->description) !== '') {
+            $desc[] = dol_htmlentitiesbr(trim((string) $product->description)) . '<br>';
+        }
+        $desc[] = '<u>' . $langs->transnoentities('TmdInvoiceDetail', count($requests)) . '</u>';
+        $desc[] = $langs->transnoentities('TmdInvoiceDetailColumns');
         foreach ($perRequester as $email => $own) {
-            $desc = $email !== '' ? $langs->transnoentities('TmdInvoiceRequestsOf', $email) : $langs->transnoentities('TmdInvoiceRequests');
+            $desc[] = '<br><strong>' . dol_escape_htmltag($email !== '' ? $email : $langs->transnoentities('TmdInvoiceNoRequester')) . '</strong> ' . $langs->transnoentities('TmdInvoiceRequesterCount', count($own));
             foreach ($own as $tmd) {
-                $desc .= "\n- " . $this->requestText($tmd, false);
+                $desc[] = $this->requestText($tmd);
             }
-            $lines[] = ['desc' => $desc, 'qty' => count($own), 'requests' => $own];
+        }
+        $period = $this->periodText($requests);
+        if ($period !== '') {
+            $desc[] = $period;
         }
 
-        return $lines;
+        return [['desc' => implode('<br>', $desc), 'qty' => count($requests), 'requests' => $requests]];
     }
 
     /**
      * The draft invoice of requests of one thirdparty: its terms (those of the thirdparty, else of its last invoice),
-     * the project of the setup, its customer reference, the period invoiced
+     * the project of the setup, its customer reference
      *
      * @param  User    $user     User
      * @param  Product $product  Service invoiced
@@ -289,7 +302,6 @@ class TmdInvoicer
         $invoice->cond_reglement_id = (int) $thirdparty->cond_reglement_id ?: ($lastInvoice !== null ? (int) $lastInvoice->fk_cond_reglement : 0);
         $invoice->mode_reglement_id = (int) $thirdparty->mode_reglement_id ?: ($lastInvoice !== null ? (int) $lastInvoice->fk_mode_reglement : 0);
         $invoice->ref_client        = $this->customerRef($requests, $lastInvoice, $perRequest);
-        $invoice->note_public       = $this->periodText($requests);
         if (getDolGlobalInt('DOLITMD_INVOICE_PROJECT') > 0 && isModEnabled('project')) {
             $invoice->fk_project = getDolGlobalInt('DOLITMD_INVOICE_PROJECT');
         }
@@ -299,7 +311,7 @@ class TmdInvoicer
             return false;
         }
 
-        foreach ($this->invoiceLines($requests) as $line) {
+        foreach ($this->invoiceLines($requests, $product) as $line) {
             $result = $invoice->addline($line['desc'], (float) $price['pu_ht'], $line['qty'], (float) $price['tva_tx'], 0, 0, (int) $product->id, 0, '', '', 0, 0, 0, 'HT', 0, (int) $product->type);
             if ($result <= 0) {
                 $this->errors[] = $line['requests'][0]->ref . ' : ' . $invoice->error;
