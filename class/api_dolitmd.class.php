@@ -39,12 +39,17 @@ class Dolitmd extends DolibarrApi
     /**
      * Fields a request takes from the API (the others are computed or technical)
      */
-    public const WRITABLE_FIELDS = ['label', 'category', 'ref_ext', 'date_mail', 'date_due', 'fk_soc', 'fk_socpeople', 'software_ref', 'email_from', 'fk_ticket'];
+    public const WRITABLE_FIELDS = ['label', 'category', 'ref_ext', 'date_mail', 'date_due', 'fk_soc', 'fk_socpeople', 'software_ref', 'doc_ref', 'order_ref', 'destination', 'email_from', 'fk_ticket', 'subcontracted', 'fk_subcontractor', 'subcontractor_ref', 'subcontractor_cost'];
 
     /**
-     * States of a request by their name
+     * States of a request by their name: its work only (subcontracted is a field, the invoicing follows the invoice)
      */
-    public const STATES = ['pending' => Tmd::STATUS_PENDING, 'subcontracted' => Tmd::STATUS_SUBCONTRACTED, 'done' => Tmd::STATUS_DONE, 'invoiced' => Tmd::STATUS_INVOICED, 'erroneous' => Tmd::STATUS_ERRONEOUS];
+    public const STATES = ['pending' => Tmd::STATUS_PENDING, 'done' => Tmd::STATUS_DONE, 'erroneous' => Tmd::STATUS_ERRONEOUS];
+
+    /**
+     * Invoicing of a request by its name, read on its invoice (legacy: ticked by hand before, read as invoiced)
+     */
+    public const INVOICINGS = ['none' => Tmd::INVOICE_NONE, 'draft' => Tmd::INVOICE_DRAFT, 'invoiced' => Tmd::INVOICE_ISSUED, 'paid' => Tmd::INVOICE_PAID, 'legacy' => Tmd::INVOICE_LEGACY];
 
     /**
      * @var Tmd $tmd {@type Tmd}
@@ -65,9 +70,9 @@ class Dolitmd extends DolibarrApi
     /**
      * Get a TMD request
      *
-     * Besides its fields: state (pending, subcontracted, done, invoiced or erroneous), late (deadline passed, not done,
-     * nor subcontracted, nor erroneous), public_url (tracking
-     * page of the customer).
+     * Besides its fields: state (pending, done or erroneous), subcontracted (0 or 1), invoicing (none, draft, invoiced,
+     * paid or legacy: read on its invoice), late (deadline passed, not done, nor subcontracted, nor erroneous),
+     * public_url (tracking page of the customer).
      *
      * @param  int   $id ID of the request
      * @return array|mixed Data of the request
@@ -112,30 +117,47 @@ class Dolitmd extends DolibarrApi
      * @param  string $sortorder  Sort order: ASC or DESC (default: DESC)
      * @param  int    $limit      Maximum number of results (default: 100)
      * @param  int    $page       Page number, from 0
-     * @param  string $state      Only the requests in this state: pending, subcontracted, done, invoiced, erroneous, or late (deadline passed, not done, nor subcontracted, nor erroneous)
+     * @param  string $state      Only the requests in this state: pending, done, erroneous, late (deadline passed, not done, nor subcontracted, nor erroneous), subcontracted, or invoiced (invoice issued or paid)
      * @param  int    $thirdparty Only the requests of this thirdparty (ID)
      * @param  string $sqlfilters Other criteria. Example: "(t.email_from:like:'%@client.example')"
      * @param  string $properties Properties to return, separated by commas. Empty = all
      * @param  string $category   Only the requests of this category: ADR, IATA or IMDG
+     * @param  string $invoicing  Only the requests of this invoicing, read on their invoice: none, draft, invoiced, paid, legacy, or toinvoice (done, invoice not issued)
      * @return array              List of requests
      *
      * @throws RestException 400 Bad request
      * @throws RestException 403 Forbidden
      * @throws RestException 503 Query error
      */
-    public function index(string $sortfield = 't.date_mail', string $sortorder = 'DESC', int $limit = 100, int $page = 0, string $state = '', int $thirdparty = 0, string $sqlfilters = '', string $properties = '', string $category = ''): array
+    public function index(string $sortfield = 't.date_mail', string $sortorder = 'DESC', int $limit = 100, int $page = 0, string $state = '', int $thirdparty = 0, string $sqlfilters = '', string $properties = '', string $category = '', string $invoicing = ''): array
     {
         $this->checkRight('read');
+        if (isModEnabled('invoice')) {
+            Tmd::refreshInvoiceStates($this->db);
+        }
 
         $sql  = 'SELECT t.rowid FROM ' . $this->db->prefix() . 'dolitmd_tmd AS t';
         $sql .= ' WHERE t.entity IN (' . getEntity('tmd') . ') AND t.status >= 0';
         if ($state !== '') {
             if ($state === 'late') {
-                $sql .= ' AND t.status NOT IN (' . implode(',', Tmd::STATES_ASIDE) . ") AND t.done = 0 AND t.date_due IS NOT NULL AND t.date_due < '" . $this->db->idate(dol_get_first_hour(dol_now())) . "'";
+                $sql .= ' AND t.status NOT IN (' . implode(',', Tmd::STATES_ASIDE) . ") AND t.done = 0 AND t.subcontracted = 0 AND t.date_due IS NOT NULL AND t.date_due < '" . $this->db->idate(dol_get_first_hour(dol_now())) . "'";
+            } elseif ($state === 'subcontracted') {
+                $sql .= ' AND t.subcontracted = 1';
+            } elseif ($state === 'invoiced') {
+                $sql .= ' AND t.invoiced IN (' . implode(',', Tmd::INVOICES_BILLED) . ')';
             } elseif (isset(self::STATES[$state])) {
                 $sql .= ' AND t.status = ' . ((int) self::STATES[$state]);
             } else {
-                throw new RestException(400, 'Bad state ' . $state . ': pending, subcontracted, done, invoiced, erroneous or late');
+                throw new RestException(400, 'Bad state ' . $state . ': pending, done, erroneous, late, subcontracted or invoiced');
+            }
+        }
+        if ($invoicing !== '') {
+            if ($invoicing === 'toinvoice') {
+                $sql .= ' AND t.status = ' . Tmd::STATUS_DONE . ' AND t.invoiced IN (' . Tmd::INVOICE_NONE . ', ' . Tmd::INVOICE_DRAFT . ')';
+            } elseif (isset(self::INVOICINGS[$invoicing])) {
+                $sql .= ' AND t.invoiced = ' . ((int) self::INVOICINGS[$invoicing]);
+            } else {
+                throw new RestException(400, 'Bad invoicing ' . $invoicing . ': none, draft, invoiced, paid, legacy or toinvoice');
             }
         }
         if ($thirdparty > 0) {
@@ -222,10 +244,10 @@ class Dolitmd extends DolibarrApi
     /**
      * Change a TMD request
      *
-     * Same fields as for the creation. The state changes with « state » (pending, subcontracted, done, invoiced,
-     * erroneous) or the ticks « done » and « invoiced » (invoiced means done; neither: a subcontracted or erroneous
-     * request stays so): the ticket of the request is closed, cancelled or opened again. No mail leaves: the
-     * mail « request done » is sent by POST {id}/senddone.
+     * Same fields as for the creation. The state changes with « state » (pending, done, erroneous) or the tick « done »
+     * (not done: an erroneous request stays so), the subcontracting with « subcontracted » (0 or 1): the ticket of the
+     * request is closed, cancelled or opened again. The invoicing follows the invoice only: « invoiced » is refused.
+     * No mail leaves: the mail « request done » is sent by POST {id}/senddone.
      *
      * @param  int   $id           ID of the request
      * @param  array $request_data Fields to change
@@ -259,15 +281,16 @@ class Dolitmd extends DolibarrApi
     }
 
     /**
-     * Change the state of a TMD request: pending, subcontracted, done, invoiced or erroneous
+     * Change the state of a TMD request: pending, done or erroneous
      *
-     * As the state chosen in the list: the ticket of the request is closed (done, subcontracted), cancelled (erroneous)
-     * or opened again (pending). No mail leaves: the mail « request done » is sent by POST {id}/senddone.
+     * As the state chosen in the list: the ticket of the request is closed (done), cancelled (erroneous) or opened
+     * again (pending, unless subcontracted). No mail leaves: the mail « request done » is sent by POST {id}/senddone.
+     * « subcontracted » ticks the subcontracting, whatever the state (as before, when it was a state).
      *
      * Example: { "state": "done" }
      *
      * @param  int    $id    ID of the request
-     * @param  string $state pending, subcontracted, done, invoiced or erroneous
+     * @param  string $state pending, done, erroneous, or subcontracted
      * @return array|mixed   Data of the request
      *
      * @url PUT {id}/state
@@ -281,6 +304,15 @@ class Dolitmd extends DolibarrApi
     {
         $this->checkRight('write');
         $this->fetchTmd($id);
+        if ($state === 'subcontracted') {
+            if ($this->quietly(function () {
+                return $this->tmd->setFlag(DolibarrApiAccess::$user, 'subcontracted', 1);
+            }) <= 0) {
+                throw new RestException(500, 'Error changing the state of the TMD request', array_merge([$this->tmd->error], (array) $this->tmd->errors));
+            }
+
+            return $this->get($id);
+        }
         $value = $this->stateOf(['state' => $state]);
         if ($this->quietly(function () use ($value) {
             return $this->tmd->setState(DolibarrApiAccess::$user, $value);
@@ -538,10 +570,21 @@ class Dolitmd extends DolibarrApi
                 $tmd->category = Tmd::normalizeCategory($value);
                 continue;
             }
+            if ($field === 'subcontracted') {
+                $tmd->subcontracted = empty($value) ? 0 : 1;
+                continue;
+            }
+            if ($field === 'subcontractor_cost') {
+                if ($value !== null && $value !== '' && !is_numeric($value)) {
+                    throw new RestException(400, 'Bad amount for subcontractor_cost');
+                }
+                $tmd->subcontractor_cost = ($value === null || $value === '') ? null : (float) $value;
+                continue;
+            }
             $tmd->$field = $this->_checkValForAPI($field, $value, $tmd);
         }
 
-        foreach (['fk_soc' => 'societe', 'fk_socpeople' => 'socpeople', 'fk_ticket' => 'ticket'] as $field => $table) {
+        foreach (['fk_soc' => 'societe', 'fk_socpeople' => 'socpeople', 'fk_ticket' => 'ticket', 'fk_subcontractor' => 'societe'] as $field => $table) {
             if (!empty($tmd->$field) && !is_object($this->db->getRow('SELECT rowid FROM ' . $this->db->prefix() . $table . ' WHERE rowid = ' . ((int) $tmd->$field)))) {
                 throw new RestException(400, 'No ' . $table . ' with ID ' . ((int) $tmd->$field) . ' for ' . $field);
             }
@@ -553,9 +596,8 @@ class Dolitmd extends DolibarrApi
     }
 
     /**
-     * State asked by the data: « state » (pending, subcontracted, done, invoiced, erroneous, or 0, 3, 1, 2, 4), else the
-     * ticks « done » and « invoiced » (invoiced means done, not done means not invoiced, neither keeps subcontracted or
-     * erroneous)
+     * State asked by the data: « state » (pending, done, erroneous, or 0, 1, 4), else the tick « done » (not done keeps
+     * erroneous). « invoiced » is refused: the invoicing follows the invoice
      *
      * @param  array<string,mixed> $data    Data received
      * @param  Tmd|null            $current Request changed, null for a new one
@@ -565,6 +607,9 @@ class Dolitmd extends DolibarrApi
      */
     private function stateOf(array $data, ?Tmd $current = null): ?int
     {
+        if (array_key_exists('invoiced', $data)) {
+            throw new RestException(400, 'invoiced follows the invoice of the request: it is never written');
+        }
         $state = $data['state'] ?? ($data['status'] ?? null);
         if ($state !== null && $state !== '') {
             if (is_numeric($state) && in_array((int) $state, self::STATES, true)) {
@@ -573,32 +618,24 @@ class Dolitmd extends DolibarrApi
             if (isset(self::STATES[(string) $state])) {
                 return self::STATES[(string) $state];
             }
-            throw new RestException(400, 'Bad state ' . $state . ': pending, subcontracted, done, invoiced or erroneous');
+            throw new RestException(400, 'Bad state ' . $state . ': pending, done or erroneous (subcontracted is a field, the invoicing follows the invoice)');
         }
-        if (!array_key_exists('done', $data) && !array_key_exists('invoiced', $data)) {
+        if (!array_key_exists('done', $data)) {
             return null;
         }
-        $done     = array_key_exists('done', $data) ? (int) !empty($data['done']) : (int) !empty($current->done);
-        $invoiced = array_key_exists('invoiced', $data) ? (int) !empty($data['invoiced']) : (int) !empty($current->invoiced);
-        if (array_key_exists('invoiced', $data) && $invoiced) {
-            $done = 1;
-        }
-        if (array_key_exists('done', $data) && !$done) {
-            $invoiced = 0;
-        }
-
+        $done = (int) !empty($data['done']);
         if (!$done && $current !== null && in_array((int) $current->status, Tmd::STATES_ASIDE, true)) {
             return (int) $current->status;
         }
 
-        return $invoiced ? Tmd::STATUS_INVOICED : ($done ? Tmd::STATUS_DONE : Tmd::STATUS_PENDING);
+        return $done ? Tmd::STATUS_DONE : Tmd::STATUS_PENDING;
     }
 
     /**
      * Name of a state
      *
      * @param  int    $status Status of the request
-     * @return string         pending, subcontracted, done, invoiced or erroneous
+     * @return string         pending, done or erroneous
      */
     private function stateName(int $status): string
     {
@@ -620,6 +657,7 @@ class Dolitmd extends DolibarrApi
         }
         $data             = $this->_cleanObjectDatas(clone $tmd);
         $data->state      = $this->stateName((int) $tmd->status);
+        $data->invoicing  = (string) (array_search((int) $tmd->invoiced, self::INVOICINGS, true) ?: 'none');
         $data->late       = $late;
         $data->public_url = $publicUrl;
 
