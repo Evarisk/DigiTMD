@@ -41,7 +41,7 @@ class InterfaceDoliTMDTriggers extends DolibarrTriggers
 
         $this->name        = preg_replace('/^Interface/i', '', get_class($this));
         $this->family      = 'demo';
-        $this->description = 'DoliTMD triggers: an invoice deleted puts its TMD requests back to done.';
+        $this->description = 'DoliTMD triggers: the invoicing of the TMD requests follows their invoice (validated, paid, abandoned, deleted).';
         $this->version     = '1.1.0';
         $this->picto       = 'dolitmd_color@dolitmd';
     }
@@ -62,10 +62,18 @@ class InterfaceDoliTMDTriggers extends DolibarrTriggers
             return 0;
         }
 
-        // An invoice deleted (a draft made from the list): its requests are done again, without invoice
+        // An invoice deleted (a draft made from the list): its requests lose it, not invoiced any more, their state kept
         if ($action === 'BILL_DELETE' && !empty($object->id)) {
             require_once __DIR__ . '/../../class/tmdinvoicer.class.php';
-            (new TmdInvoicer($this->db))->forgetInvoice($user, (int) $object->id);
+            (new TmdInvoicer($this->db))->forgetInvoice((int) $object->id);
+            return 0;
+        }
+
+        // An invoice validated, back to draft, paid, unpaid (reopened), abandoned: the invoicing of its requests is
+        // read on it again (the status is saved before the trigger, in the same transaction)
+        if (in_array($action, ['BILL_VALIDATE', 'BILL_UNVALIDATE', 'BILL_PAYED', 'BILL_UNPAYED', 'BILL_CANCEL', 'BILL_MODIFY'], true) && !empty($object->id)) {
+            require_once __DIR__ . '/../../class/tmd.class.php';
+            Tmd::refreshInvoiceStates($this->db, (int) $object->id);
             return 0;
         }
 

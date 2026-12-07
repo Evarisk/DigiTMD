@@ -265,10 +265,10 @@ if ($action == 'set_state') {
     }
     $result = $object->setState($user, $state);
 } else {
-    // A picto clicked: done or invoiced, ticked or not
+    // A picto clicked: done or subcontracted, ticked or not (invoiced is read on the invoice, never ticked)
     $field = GETPOST('field', 'aZ09');
-    if (!in_array($field, ['done', 'invoiced'], true)) {
-        dolitmd_ajax_reply(400, ['success' => false, 'error' => 'BadField']);
+    if (!in_array($field, ['done', 'subcontracted'], true)) {
+        dolitmd_ajax_reply(400, ['success' => false, 'error' => $field === 'invoiced' ? $langs->transnoentities('TmdInvoicedFollowsInvoice') : 'BadField']);
     }
     $result = $object->setFlag($user, $field, GETPOSTINT('value') ? 1 : 0);
 }
@@ -278,28 +278,34 @@ if ($result <= 0) {
 
 $object->fetch($id);
 $counts = $object->countByStatus();
+$follow = $object->countFollowUp();
 dolitmd_ajax_reply(200, [
     'counts'   => [
         'late'          => $object->countLate(),
         'pending'       => $counts[Tmd::STATUS_PENDING],
-        'subcontracted' => $counts[Tmd::STATUS_SUBCONTRACTED],
         'erroneous'     => $counts[Tmd::STATUS_ERRONEOUS],
         'done'          => $counts[Tmd::STATUS_DONE],
-        'invoiced'      => $counts[Tmd::STATUS_INVOICED],
-        'total'         => array_sum($counts),
+        'subcontracted' => $follow['subcontracted'],
+        'toInvoice'     => $follow['toInvoice'],
+        'invoiced'      => $follow['invoiced'],
+        'paid'          => $follow['paid'],
     ],
     'success'  => true,
+    'field'    => $action == 'set_state' ? 'status' : $field,
     'id'       => (int) $object->id,
     'done'     => (int) $object->done,
+    'subcontracted' => (int) $object->subcontracted,
     'invoiced' => (int) $object->invoiced,
-    // The row of a subcontracted or erroneous request is greyed
+    // The row of an erroneous request is greyed
     'code'     => (int) $object->status,
     'status'   => $object->getLibStatut(5),
     'state'    => dolitmd_state_html($object, true),
     'flags'    => [
-        'done'     => dolitmd_flag_html($object, 'done', true),
-        'invoiced' => dolitmd_flag_html($object, 'invoiced', true),
+        'done'          => dolitmd_flag_html($object, 'done', true),
+        'subcontracted' => dolitmd_flag_html($object, 'subcontracted', true),
+        'invoiced'      => dolitmd_invoice_state_html($object),
     ],
+    'doneBy'   => dolitmd_done_by_html($object, true),
     'invoice'  => dolitmd_invoice_html($object),
     // Deadline: done, a late request is late no more
     'due'      => dolitmd_due_html($object),

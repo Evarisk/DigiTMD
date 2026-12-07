@@ -308,6 +308,8 @@ class modDoliTMD extends DolibarrModules
 
         $resql       = $this->db->DDLDescTable($this->db->prefix() . 'dolitmd_tmd', 'category');
         $hadCategory = $resql && $this->db->num_rows($resql) > 0;
+        $resql       = $this->db->DDLDescTable($this->db->prefix() . 'dolitmd_tmd', 'doc_ref');
+        $hadDocRef   = $resql && $this->db->num_rows($resql) > 0;
 
         $result = $this->_load_tables('/dolitmd/sql/');
         if ($result < 0) {
@@ -322,6 +324,16 @@ class modDoliTMD extends DolibarrModules
         if (!$hadCategory) {
             $this->db->query('UPDATE ' . $this->db->prefix() . "user_param SET value = CONCAT('t.category,', value) WHERE param = 'MAIN_SELECTEDFIELDS_tmdlist_saturne' AND value NOT LIKE '%t.category%'");
         }
+        // The number of the document, the purchase order and the destination, the day they come: shown the same way
+        if (!$hadDocRef) {
+            foreach (['t.destination', 't.order_ref', 't.doc_ref'] as $column) {
+                $this->db->query('UPDATE ' . $this->db->prefix() . "user_param SET value = CONCAT('" . $column . ",', value) WHERE param = 'MAIN_SELECTEDFIELDS_tmdlist_saturne' AND value NOT LIKE '%" . $column . ",%' AND value NOT LIKE '%" . $column . "'");
+            }
+        }
+        // The invoicing of the requests read on their invoices (the former tick « invoiced » turned by sql/update.sql),
+        // and the number of the document and the destination read from the name of the document or from the subject
+        Tmd::refreshInvoiceStates($this->db);
+        (new Tmd($this->db))->fillMissingDocRefs();
         // The column « Done by », shown by default since who sent « request done » is kept there: shown the same way, once
         if (!getDolGlobalInt('DOLITMD_LIST_USER_DONE_SHOWN')) {
             $this->db->query('UPDATE ' . $this->db->prefix() . "user_param SET value = CONCAT('t.fk_user_done,', value) WHERE param = 'MAIN_SELECTEDFIELDS_tmdlist_saturne' AND value NOT LIKE '%t.fk_user_done%'");

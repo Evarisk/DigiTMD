@@ -13,7 +13,14 @@ $dt-erroneous: #994013;
 $dt-erroneous-soft: #f8ece5;
 $dt-erroneous-border: rgba(153, 64, 19, .3);
 
-// Invoiced not ticked yet: a soft red, clear without shouting
+// Invoice paid, card « To invoice »: teal and orange, none of the colours of the badges of Dolibarr
+$dt-paid: #0f766e;
+$dt-paid-soft: #ccfbf1;
+$dt-paid-border: rgba(15, 118, 110, .3);
+$dt-to-invoice: #c2410c;
+$dt-to-invoice-soft: #ffedd5;
+
+// Not invoiced yet: a soft red, clear without shouting
 $dt-missing: #d64545;
 $dt-missing-strong: #c53030;
 $dt-missing-soft: #fdf0f0;
@@ -44,14 +51,26 @@ $dt-missing-border: rgba(214, 69, 69, .28);
   }
 }
 
-// Name of the row of the periods, before its chips
+// Name of each row of quick filters, before its chips: a column of the same width on every row, its picto of a fixed
+// width, so that the chips of the three rows start at the same place
 .dolitmd-list-filters-label {
   display: inline-flex;
+  flex: 0 0 84px;
   align-items: center;
   gap: 6px;
+  width: 84px;
   font-size: 13px;
+  font-weight: 500;
   color: #6b7280;
-  cursor: help;
+
+  &[title] {
+    cursor: help;
+  }
+
+  i {
+    width: 14px;
+    text-align: center;
+  }
 }
 
 // Cards of the states: a plain thin border all around, no coloured stripe on the left (Saturne draws one); the colour
@@ -61,11 +80,18 @@ body#mainbody .dolitmd-list-banner .saturne-kpi-cards .saturne-kpi-card {
   border-left-color: #e2e8f0;
 }
 
-// Column « Follow-up »: the two pictos side by side
+// Column « Follow-up »: the three pictos side by side
 .dolitmd-flags {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+// In the list, from the left edge of the cell: the pictos stay at the same place on every row, whether the link to the
+// invoice follows them or not (centred, a row with a link would shift them)
+td[data-colkey="done"] .dolitmd-flags {
+  display: flex;
+  justify-content: flex-start;
 }
 
 // Invoice of an invoiced request, after the pictos
@@ -115,16 +141,47 @@ body#mainbody .dolitmd-list-banner .saturne-kpi-cards .saturne-kpi-card {
     background: var(--saturne-bg, #f1f5f9);
   }
 
-  // Not invoiced yet: soft red, the invoice is left to do
-  &.dolitmd-flag--invoiced:not(.dolitmd-flag--on) .dolitmd-flag-icon {
+  // Invoicing, read on the invoice (never clicked). Not invoiced yet: soft red, the invoice is left to do (faint for
+  // an erroneous request, never invoiced)
+  &.dolitmd-invoice--0 .dolitmd-flag-icon {
     color: $dt-missing;
     background: $dt-missing-soft;
     border-color: $dt-missing-border;
   }
 
-  &.dolitmd-flag--invoiced:not(.dolitmd-flag--on):not(.dolitmd-flag--readonly):hover .dolitmd-flag-icon {
-    color: $dt-missing-strong;
-    background: $dt-missing-soft-hover;
+  &.dolitmd-invoice--0.dolitmd-invoice--aside .dolitmd-flag-icon {
+    color: var(--saturne-border-strong, #cbd5e1);
+    background: transparent;
+    border-color: transparent;
+  }
+
+  // Draft invoice: amber, to validate
+  &.dolitmd-invoice--1 .dolitmd-flag-icon {
+    color: #b45309;
+    background: var(--saturne-warning-soft, #fef3c7);
+    border-color: rgba(217, 119, 6, .3);
+  }
+
+  // Invoiced (issued, or ticked by hand before): blue
+  &.dolitmd-invoice--2 .dolitmd-flag-icon,
+  &.dolitmd-invoice--4 .dolitmd-flag-icon {
+    color: var(--saturne-primary, #2563eb);
+    background: var(--saturne-primary-soft, #dbeafe);
+    border-color: rgba(37, 99, 235, .3);
+  }
+
+  // Paid: teal, the end of the request
+  &.dolitmd-invoice--3 .dolitmd-flag-icon {
+    color: $dt-paid;
+    background: $dt-paid-soft;
+    border-color: $dt-paid-border;
+  }
+
+  // Subcontracted: violet, as the card
+  &.dolitmd-flag--subcontracted.dolitmd-flag--on .dolitmd-flag-icon {
+    color: $dt-subcontracted;
+    background: $dt-subcontracted-soft;
+    border-color: $dt-subcontracted-border;
   }
 
   &:active .dolitmd-flag-icon {
@@ -140,13 +197,6 @@ body#mainbody .dolitmd-list-banner .saturne-kpi-cards .saturne-kpi-card {
     color: #16a34a;
     background: var(--saturne-success-soft, #dcfce7);
     border-color: rgba(22, 163, 74, .3);
-  }
-
-  // Invoiced: blue, the end of the request
-  &.dolitmd-flag--invoiced.dolitmd-flag--on .dolitmd-flag-icon {
-    color: var(--saturne-primary, #2563eb);
-    background: var(--saturne-primary-soft, #dbeafe);
-    border-color: rgba(37, 99, 235, .3);
   }
 
   &.dolitmd-flag--saving {
@@ -209,20 +259,6 @@ body#mainbody .div-table-responsive select.dolitmd-state {
     color: #15803d !important;
   }
 
-  // Invoiced: grey, as badge-status6 (closed)
-  &.dolitmd-state--2 {
-    background-color: var(--saturne-bg, #f1f5f9) !important;
-    border: 1px solid var(--saturne-border-strong, #cbd5e1) !important;
-    color: var(--saturne-text-soft, #475569) !important;
-  }
-
-  // Subcontracted: violet, as its badge
-  &.dolitmd-state--3 {
-    background-color: $dt-subcontracted-soft !important;
-    border: 1px solid $dt-subcontracted-border !important;
-    color: $dt-subcontracted !important;
-  }
-
   // Erroneous request: brown, as its badge
   &.dolitmd-state--4 {
     background-color: $dt-erroneous-soft !important;
@@ -266,27 +302,33 @@ body#mainbody .saturne-kpi-card.saturne-kpi-card-brown .saturne-kpi-card-icon {
   color: $dt-erroneous;
 }
 
-// Badge « Subcontracted » (card, list for those who may not change it): violet, over the grey of badge-status5
-body#mainbody .badge.badge-status5.dolitmd-badge-subcontracted {
-  background: $dt-subcontracted-soft !important;
-  border: 1px solid $dt-subcontracted-border !important;
-  color: $dt-subcontracted !important;
-
-  &.badge-dot.badge-dot {
-    border: none !important;
-    background: $dt-subcontracted !important;
-  }
+// Cards « To invoice » and « Paid » above the list: orange and teal (neither Saturne nor the theme has such a card)
+body#mainbody .saturne-kpi-card.saturne-kpi-card-orange .saturne-kpi-card-icon {
+  background: $dt-to-invoice-soft;
+  color: $dt-to-invoice;
 }
 
-// Row of a subcontracted or erroneous request in the list (class set by js/modules/tmd.js): greyed, its state left in
-// colour to tell why, a bit clearer under the mouse
-body#mainbody tr.dolitmd-row--subcontracted > td:not([data-colkey="status"]),
+body#mainbody .saturne-kpi-card.saturne-kpi-card-teal .saturne-kpi-card-icon {
+  background: $dt-paid-soft;
+  color: $dt-paid;
+}
+
+// Done by the subcontractor (column « Done by », card): violet, its name in the tooltip in the list
+.dolitmd-done-by-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: $dt-subcontracted;
+  white-space: nowrap;
+}
+
+// Row of an erroneous request in the list (class set by js/modules/tmd.js): greyed, its state left in colour to tell
+// why, a bit clearer under the mouse
 body#mainbody tr.dolitmd-row--erroneous > td:not([data-colkey="status"]) {
   opacity: .45;
   filter: grayscale(1);
 }
 
-body#mainbody tr.dolitmd-row--subcontracted:hover > td:not([data-colkey="status"]),
 body#mainbody tr.dolitmd-row--erroneous:hover > td:not([data-colkey="status"]) {
   opacity: .75;
 }

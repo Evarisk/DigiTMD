@@ -165,37 +165,46 @@ class ActionsDolitmd
         }
 
         $counts = $object->countByStatus();
-        $total  = array_sum($counts);
+        $follow = $object->countFollowUp();
         $late   = $object->countLate();
         $cards  = [
             ['id' => 'late', 'label' => $langs->transnoentities('TmdLate'), 'value' => (string) $late, 'icon' => 'fas fa-exclamation-triangle', 'color' => $late > 0 ? 'red' : 'grey'],
             ['id' => 'pending', 'label' => $langs->transnoentities('TmdStatusPending'), 'value' => (string) $counts[Tmd::STATUS_PENDING], 'icon' => 'fas fa-hourglass-half', 'color' => 'yellow'],
-            // Violet: a colour of DoliTMD (css/scss/page/_tmd.scss), Saturne has none
-            ['id' => 'subcontracted', 'label' => $langs->transnoentities('TmdStatusSubcontracted'), 'value' => (string) $counts[Tmd::STATUS_SUBCONTRACTED], 'icon' => 'fas fa-people-arrows', 'color' => 'purple'],
-            ['id' => 'done', 'label' => $langs->transnoentities('TmdStatusDoneToInvoice'), 'value' => (string) $counts[Tmd::STATUS_DONE], 'icon' => 'fas fa-check', 'color' => 'green'],
-            ['id' => 'invoiced', 'label' => $langs->transnoentities('TmdStatusInvoiced'), 'value' => (string) $counts[Tmd::STATUS_INVOICED], 'icon' => 'fas fa-file-invoice-dollar', 'color' => 'grey'],
-            // Brown, as the badge of the state (status8): a colour of DoliTMD too
-            ['id' => 'erroneous', 'label' => $langs->transnoentities('TmdStatusErroneous'), 'value' => (string) $counts[Tmd::STATUS_ERRONEOUS], 'icon' => 'fas fa-ban', 'color' => 'brown'],
-            ['id' => 'total', 'label' => $langs->transnoentities('TmdRequests'), 'value' => (string) $total, 'icon' => 'fas fa-truck-moving', 'color' => 'blue'],
+            ['id' => 'done', 'label' => $langs->transnoentities('TmdStatusDone'), 'value' => (string) $counts[Tmd::STATUS_DONE], 'icon' => 'fas fa-check', 'color' => 'green'],
+            // Violet, orange, teal and brown: colours of DoliTMD (css/scss/page/_tmd.scss), Saturne has none
+            ['id' => 'subcontracted', 'label' => $langs->transnoentities('TmdSubcontractedPlural'), 'value' => (string) $follow['subcontracted'], 'icon' => 'fas fa-people-arrows', 'color' => 'purple'],
+            ['id' => 'toInvoice', 'label' => $langs->transnoentities('TmdToInvoice'), 'value' => (string) $follow['toInvoice'], 'icon' => 'fas fa-file-invoice', 'color' => 'orange'],
+            ['id' => 'invoiced', 'label' => $langs->transnoentities('TmdInvoicedPlural'), 'value' => (string) $follow['invoiced'], 'icon' => 'fas fa-file-invoice-dollar', 'color' => 'blue'],
+            ['id' => 'paid', 'label' => $langs->transnoentities('TmdPaidPlural'), 'value' => (string) $follow['paid'], 'icon' => 'fas fa-coins', 'color' => 'teal'],
+            // The total is the count of the list, next to its title: no card, the others hold on one row
+            ['id' => 'erroneous', 'label' => $langs->transnoentities('TmdErroneousPlural'), 'value' => (string) $counts[Tmd::STATUS_ERRONEOUS], 'icon' => 'fas fa-ban', 'color' => 'brown'],
         ];
 
         // The menu of DoliTMD stays on the left whatever page the user came from
         $listUrl  = dol_buildpath('/saturne/view/saturne_list.php', 1) . '?object_type=tmd&mainmenu=dolitmd&leftmenu=tmd';
         $selected   = GETPOST('search_status', 'array');
         $selected   = is_array($selected) ? array_values(array_map('intval', $selected)) : [];
-        $lateActive = GETPOST('search_done', 'alpha') === '0' && GETPOSTISSET('search_date_due_dtendday');
+        $invoiced   = GETPOST('search_invoiced', 'array');
+        $invoiced   = is_array($invoiced) ? array_values(array_map('intval', $invoiced)) : [];
+        sort($invoiced);
+        $subcontracted = GETPOST('search_subcontracted', 'alpha');
+        $lateActive    = GETPOST('search_done', 'alpha') === '0' && GETPOSTISSET('search_date_due_dtendday');
         // The category chosen in the list (ADR only, say) stays through the quick filters, which are about the states and the periods
         $category   = Tmd::normalizeCategory(GETPOST('search_category', 'alpha'));
         $listUrl   .= $category !== null ? '&search_category=' . urlencode($category) : '';
         // The period of reception chosen (this month, say, or the dates typed in the filter of the column) stays through
-        // the filters of the states, and the state through the filters of the periods
+        // the filters of the states and of the follow-up, and those through the filters of the periods
         $range        = dolitmd_list_date_range('date_mail');
         $periodParams = dolitmd_date_range_params('date_mail', $range['start'], $range['end']);
-        $presets      = [['label' => $langs->transnoentities('TmdAll'), 'url' => $listUrl . $periodParams . ($category !== null || $periodParams !== '' ? '' : '&button_removefilter=1'), 'icon' => 'fas fa-list', 'active' => empty($selected) && !$lateActive]];
+        $followParams = implode('', array_map(static fn (int $state): string => '&search_invoiced[]=' . $state, $invoiced)) . (in_array($subcontracted, ['0', '1'], true) ? '&search_subcontracted=' . $subcontracted : '');
+        // Each row of quick filters named on the left, in a column of the same width: their chips start at the same place
+        $presets      = [[
+            'raw' => '<span class="dolitmd-list-filters-label"><i class="fas fa-flag"></i> ' . dol_escape_htmltag($langs->transnoentities('TmdState')) . '</span>',
+        ], ['label' => $langs->transnoentities('TmdAll'), 'url' => $listUrl . $periodParams . $followParams . ($category !== null || $periodParams !== '' || $followParams !== '' ? '' : '&button_removefilter=1'), 'icon' => 'fas fa-list', 'active' => empty($selected) && !$lateActive]];
         // Late: not done, deadline yesterday at the latest (the filters of the list: follow-up and deadline), never a
         // subcontracted or erroneous one (the state pending)
         $yesterday  = dol_time_plus_duree(dol_now(), -1, 'd');
-        $lateParams = '&search_done=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_date_due_dtendday=' . dol_print_date($yesterday, '%d') . '&search_date_due_dtendmonth=' . dol_print_date($yesterday, '%m') . '&search_date_due_dtendyear=' . dol_print_date($yesterday, '%Y');
+        $lateParams = '&search_done=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_subcontracted=0&search_date_due_dtendday=' . dol_print_date($yesterday, '%d') . '&search_date_due_dtendmonth=' . dol_print_date($yesterday, '%m') . '&search_date_due_dtendyear=' . dol_print_date($yesterday, '%Y');
         $presets[]  = [
             'label'  => $langs->transnoentities('TmdLate'),
             'url'    => $listUrl . $periodParams . $lateParams,
@@ -203,39 +212,71 @@ class ActionsDolitmd
             'active' => $lateActive,
         ];
         $statePresets = [
-            Tmd::STATUS_PENDING       => ['TmdStatusPending', 'fas fa-hourglass-half'],
-            Tmd::STATUS_SUBCONTRACTED => ['TmdStatusSubcontracted', 'fas fa-people-arrows'],
-            Tmd::STATUS_DONE          => ['TmdStatusDoneToInvoice', 'fas fa-check'],
-            Tmd::STATUS_INVOICED      => ['TmdStatusInvoiced', 'fas fa-file-invoice-dollar'],
-            Tmd::STATUS_ERRONEOUS     => ['TmdStatusErroneous', 'fas fa-ban'],
+            Tmd::STATUS_PENDING   => ['TmdStatusPending', 'fas fa-hourglass-half'],
+            Tmd::STATUS_DONE      => ['TmdStatusDone', 'fas fa-check'],
+            Tmd::STATUS_ERRONEOUS => ['TmdStatusErroneous', 'fas fa-ban'],
         ];
         foreach ($statePresets as $status => $preset) {
             $presets[] = [
                 'label'  => $langs->transnoentities($preset[0]),
-                'url'    => $listUrl . $periodParams . '&search_status[]=' . $status,
+                'url'    => $listUrl . $periodParams . $followParams . '&search_status[]=' . $status,
                 'icon'   => $preset[1],
                 'active' => $selected === [$status] && !$lateActive,
             ];
         }
 
-        // Periods, on the date the request was received
+        // Follow-up: subcontracted, then the invoicing (read on the invoices). To invoice: done, the invoice not issued
         $stateParams = $lateActive ? $lateParams : implode('', array_map(static fn (int $status): string => '&search_status[]=' . $status, $selected));
+        $follows     = [[
+            'raw' => '<span class="dolitmd-list-filters-label" title="' . dol_escape_htmltag($langs->transnoentities('TmdFollowUpFilterHelp')) . '"><i class="fas fa-tasks"></i> ' . dol_escape_htmltag($langs->transnoentities('TmdFollowUp')) . '</span>',
+        ], [
+            'label'  => $langs->transnoentities('TmdAll'),
+            'url'    => $listUrl . $periodParams . ($lateActive ? '' : $stateParams),
+            'active' => empty($invoiced) && $subcontracted === '',
+        ], [
+            'label'  => $langs->transnoentities('TmdSubcontractedPlural'),
+            'url'    => $listUrl . $periodParams . ($lateActive ? '' : $stateParams) . '&search_subcontracted=1',
+            'icon'   => 'fas fa-people-arrows',
+            'active' => $subcontracted === '1' && empty($invoiced),
+        ]];
+        $toInvoice = [Tmd::INVOICE_NONE, Tmd::INVOICE_DRAFT];
+        $follows[] = [
+            'label'  => $langs->transnoentities('TmdToInvoice'),
+            'url'    => $listUrl . $periodParams . '&search_status[]=' . Tmd::STATUS_DONE . '&search_invoiced[]=' . Tmd::INVOICE_NONE . '&search_invoiced[]=' . Tmd::INVOICE_DRAFT,
+            'icon'   => 'fas fa-file-invoice',
+            'active' => $invoiced === $toInvoice && $selected === [Tmd::STATUS_DONE] && $subcontracted === '',
+        ];
+        $invoicePresets = [
+            'TmdInvoiceDraft'    => [[Tmd::INVOICE_DRAFT], 'fas fa-file-invoice'],
+            'TmdInvoicedPlural'  => [[Tmd::INVOICE_ISSUED, Tmd::INVOICE_LEGACY], 'fas fa-file-invoice-dollar'],
+            'TmdPaidPlural'      => [[Tmd::INVOICE_PAID], 'fas fa-coins'],
+        ];
+        foreach ($invoicePresets as $label => $preset) {
+            $follows[] = [
+                'label'  => $langs->transnoentities($label),
+                'url'    => $listUrl . $periodParams . ($lateActive ? '' : $stateParams) . implode('', array_map(static fn (int $state): string => '&search_invoiced[]=' . $state, $preset[0])),
+                'icon'   => $preset[1],
+                'active' => $invoiced === $preset[0] && $subcontracted === '',
+            ];
+        }
+
+        // Periods, on the date the request was received
         $periods     = [[
             'raw' => '<span class="dolitmd-list-filters-label" title="' . dol_escape_htmltag($langs->transnoentities('TmdPeriodHelp')) . '"><i class="far fa-calendar-alt"></i> ' . dol_escape_htmltag($langs->transnoentities('TmdPeriodReceived')) . '</span>',
         ], [
             'label'  => $langs->transnoentities('TmdPeriodAll'),
-            'url'    => $listUrl . $stateParams,
+            'url'    => $listUrl . $stateParams . $followParams,
             'active' => $range['start'] === null && $range['end'] === null,
         ]];
         foreach (dolitmd_list_periods() as $period) {
             $periods[] = [
                 'label'  => $langs->transnoentities($period['label']),
-                'url'    => $listUrl . $stateParams . dolitmd_date_range_params('date_mail', $period['start'], $period['end']),
+                'url'    => $listUrl . $stateParams . $followParams . dolitmd_date_range_params('date_mail', $period['start'], $period['end']),
                 'active' => $range['start'] === $period['start'] && $range['end'] === $period['end'],
             ];
         }
 
-        $this->resprints = '<div class="dolitmd-list-banner">' . saturne_render_kpi_cards($cards) . '<div class="dolitmd-list-filters">' . saturne_render_list_presets($presets) . saturne_render_list_presets($periods) . '</div></div>';
+        $this->resprints = '<div class="dolitmd-list-banner">' . saturne_render_kpi_cards($cards) . '<div class="dolitmd-list-filters">' . saturne_render_list_presets($presets) . saturne_render_list_presets($follows) . saturne_render_list_presets($periods) . '</div></div>';
 
         return 0;
     }
@@ -262,7 +303,7 @@ class ActionsDolitmd
             $actions['tmdinvoice'] = '<span class="fas fa-file-invoice paddingrightonly"></span>' . $langs->trans('TmdMassCreateInvoices');
         }
         if ($user->hasRight('dolitmd', 'tmd', 'write')) {
-            foreach (dolitmd_mass_states() as $code => $state) {
+            foreach (dolitmd_mass_states() + dolitmd_mass_flags() as $code => $state) {
                 $actions[$code] = '<span class="fas ' . $state['icon'] . ' paddingrightonly"></span>' . $langs->trans($state['label']);
             }
             // Requests that are one (a mail sent twice, an answer that made a request): merged into one of them
@@ -296,7 +337,8 @@ class ActionsDolitmd
         $states          = dolitmd_mass_states();
         // The mass action of the page: emptied by the list once confirmed (the select still posts it)
         $massaction      = (string) $massaction;
-        if (strpos($parameters['context'] ?? '', 'tmdlist_saturne') === false || (!isset($states[$massaction]) && !in_array($massaction, ['tmdinvoice', 'tmdmerge'], true))) {
+        $flags           = dolitmd_mass_flags();
+        if (strpos($parameters['context'] ?? '', 'tmdlist_saturne') === false || (!isset($states[$massaction]) && !isset($flags[$massaction]) && !in_array($massaction, ['tmdinvoice', 'tmdmerge'], true))) {
             return 0;
         }
 
@@ -317,6 +359,12 @@ class ActionsDolitmd
             }
             $question = [['type' => 'select', 'name' => 'tmd_merge_keep', 'label' => $langs->trans('TmdMergeKeep'), 'values' => $requests, 'default' => (string) array_key_first($requests), 'select_show_empty' => 0, 'morecss' => 'minwidth400 maxwidth500 widthcentpercentminusx']];
             $this->resprints = $form->formconfirm($_SERVER['PHP_SELF'], $langs->trans('TmdMassMerge'), $langs->trans('TmdMassMergeQuestion', count($requests)), 'tmd_merge', $question, 'yes', 0, 250, 700, 1);
+            return 0;
+        }
+
+        if (isset($flags[$massaction])) {
+            $question        = [['type' => 'hidden', 'name' => 'tmd_flag_value', 'value' => $flags[$massaction]['value']]];
+            $this->resprints = $form->formconfirm($_SERVER['PHP_SELF'], $langs->trans($flags[$massaction]['label']), $langs->trans($flags[$massaction]['question'], count($toselect)), 'tmd_set_subcontracted', $question, 'yes', 0, 200, 500, 1);
             return 0;
         }
 
@@ -344,7 +392,11 @@ class ActionsDolitmd
             $this->setTicketMailAddresses($object);
             return 0;
         }
-        if (!is_object($object) || $object->element !== 'tmd' || !in_array($action, ['tmd_set_state', 'tmd_create_invoices', 'tmd_merge'], true) || GETPOST('confirm', 'alpha') !== 'yes') {
+        // The list reads the invoicing of the requests on their invoices first (an invoice changed without trigger)
+        if (is_object($object) && $object->element === 'tmd' && strpos($parameters['context'] ?? '', 'tmdlist_saturne') !== false && isModEnabled('invoice')) {
+            Tmd::refreshInvoiceStates($this->db);
+        }
+        if (!is_object($object) || $object->element !== 'tmd' || !in_array($action, ['tmd_set_state', 'tmd_set_subcontracted', 'tmd_create_invoices', 'tmd_merge'], true) || GETPOST('confirm', 'alpha') !== 'yes') {
             return 0;
         }
         if (!$user->hasRight('dolitmd', 'tmd', 'write')) {
@@ -359,6 +411,9 @@ class ActionsDolitmd
         }
         if ($action === 'tmd_merge') {
             return $this->mergeRequests();
+        }
+        if ($action === 'tmd_set_subcontracted') {
+            return $this->setSubcontracted(GETPOSTINT('tmd_flag_value') ? 1 : 0);
         }
         $state   = GETPOSTINT('tmd_state');
         $changed = 0;
@@ -430,6 +485,47 @@ class ActionsDolitmd
         if ($sender !== '') {
             $conf->global->TICKET_NOTIFICATION_EMAIL_FROM = $sender;
         }
+    }
+
+    /**
+     * Requests checked subcontracted or not any more, once confirmed: their state and their invoice stay as they are
+     * (the ticket of a request subcontracted now closes)
+     *
+     * @param  int $value 1 subcontracted, 0 not any more
+     * @return int        0
+     */
+    protected function setSubcontracted(int $value): int
+    {
+        global $langs, $user;
+
+        $changed = 0;
+        $errors  = [];
+        // The closing of the tickets runs their triggers: a warning they print would land above the page
+        ob_start();
+        foreach (array_map('intval', (array) GETPOST('toselect', 'array')) as $id) {
+            $tmd = new Tmd($this->db);
+            if ($id <= 0 || $tmd->fetch($id) <= 0 || (int) $tmd->status === Tmd::STATUS_DELETED || (int) $tmd->subcontracted === $value) {
+                continue;
+            }
+            if ($tmd->setFlag($user, 'subcontracted', $value) > 0) {
+                $changed++;
+            } else {
+                $errors[] = $tmd->ref . ' : ' . $tmd->error;
+            }
+        }
+        $printed = ob_get_clean();
+        if (trim((string) $printed) !== '') {
+            dol_syslog(__METHOD__ . ' output dropped: ' . dol_trunc(strip_tags((string) $printed), 500), LOG_WARNING);
+        }
+
+        if ($changed > 0) {
+            setEventMessages($langs->trans($value ? 'TmdMassSubcontractedDone' : 'TmdMassNotSubcontractedDone', $changed), []);
+        }
+        if ($errors) {
+            setEventMessages($langs->trans('TmdFlagError'), $errors, 'errors');
+        }
+
+        return 0;
     }
 
     /**
@@ -574,9 +670,13 @@ class ActionsDolitmd
             // No thirdparty nor contact with the address of the sender: the address itself, so that the request is known,
             // and the button that creates its thirdparty
             $this->results[$key] = dolitmd_sender_html($object, dolitmd_can_create_thirdparty($user));
-        } elseif ($key === 'fk_user_done' && (int) $object->fk_user_done > 0) {
-            // Column « Done by »: the photo alone, the name in its tooltip, so that the column stays narrow
-            $this->results[$key] = dolitmd_user_photo_html((int) $object->fk_user_done);
+        } elseif ($key === 'fk_user_done' && (!empty($object->subcontracted) || (int) $object->fk_user_done > 0)) {
+            // Column « Done by »: the photo alone, the name in its tooltip, so that the column stays narrow; the
+            // subcontractor of a request subcontracted
+            $this->results[$key] = dolitmd_done_by_html($object, true);
+        } elseif ($key === 'invoiced') {
+            // Column « Invoicing »: read on the invoice
+            $this->results[$key] = dolitmd_invoice_state_html($object) . dolitmd_invoice_html($object);
         }
 
         return 0;

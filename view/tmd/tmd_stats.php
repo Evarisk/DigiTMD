@@ -51,6 +51,10 @@ saturne_check_access($user->hasRight('dolitmd', 'tmd', 'read'));
  * View
  */
 
+// The invoicing of the requests read on their invoices first
+if (isModEnabled('invoice')) {
+    Tmd::refreshInvoiceStates($db);
+}
 $stats = (new TmdStats($db))->load((string) $period);
 
 $title   = $langs->trans('TmdStats');

@@ -80,26 +80,51 @@ class Tmd extends SaturneObject
     public const TRACK_ID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
     /**
-     * The state is given by the two ticks: invoiced wins over done. Neither ticked: pending, or subcontracted when chosen
-     * so (the request is handled by a subcontractor: greyed in the list, never late, its ticket closed), or erroneous
-     * when chosen so (a mail that is no request: greyed in the list, never late nor invoiced, its ticket cancelled)
+     * The state of the work only, given by the tick done: pending, done, or erroneous when chosen so (a mail that is no
+     * request: greyed in the list, never late nor invoiced, its ticket cancelled). The subcontracting (a tick and the
+     * subcontractor) and the invoicing (read on the invoice) are apart: a request may be subcontracted, done and paid
      */
-    public const STATUS_DELETED       = -1;
-    public const STATUS_PENDING       = 0;
-    public const STATUS_DONE          = 1;
-    public const STATUS_INVOICED      = 2;
-    public const STATUS_SUBCONTRACTED = 3;
-    public const STATUS_ERRONEOUS     = 4;
+    public const STATUS_DELETED   = -1;
+    public const STATUS_PENDING   = 0;
+    public const STATUS_DONE      = 1;
+    public const STATUS_ERRONEOUS = 4;
 
     /**
-     * States without tick a request keeps while nothing is ticked (else it is pending), never late
+     * Former states, turned by sql/update.sql: invoiced (2) is read on the invoice now, subcontracted (3) is a tick
      */
-    public const STATES_ASIDE = [self::STATUS_SUBCONTRACTED, self::STATUS_ERRONEOUS];
+    public const LEGACY_STATUS_INVOICED      = 2;
+    public const LEGACY_STATUS_SUBCONTRACTED = 3;
+
+    /**
+     * States without tick a request keeps while done is not ticked (else it is pending), never late
+     */
+    public const STATES_ASIDE = [self::STATUS_ERRONEOUS];
 
     /**
      * Translation keys of the states, in the order of the choices
      */
-    public const STATE_LABELS = [self::STATUS_PENDING => 'TmdStatusPending', self::STATUS_SUBCONTRACTED => 'TmdStatusSubcontracted', self::STATUS_DONE => 'TmdStatusDone', self::STATUS_INVOICED => 'TmdStatusInvoiced', self::STATUS_ERRONEOUS => 'TmdStatusErroneous'];
+    public const STATE_LABELS = [self::STATUS_PENDING => 'TmdStatusPending', self::STATUS_DONE => 'TmdStatusDone', self::STATUS_ERRONEOUS => 'TmdStatusErroneous'];
+
+    /**
+     * Invoicing of a request (column invoiced): read on its invoice only, never ticked (Tmd::refreshInvoiceStates()).
+     * None (no invoice, or abandoned), draft (made, not issued yet), invoiced (issued, not paid), paid. Legacy: ticked
+     * « invoiced » by hand before, without invoice: kept invoiced, never invoiced again
+     */
+    public const INVOICE_NONE   = 0;
+    public const INVOICE_DRAFT  = 1;
+    public const INVOICE_ISSUED = 2;
+    public const INVOICE_PAID   = 3;
+    public const INVOICE_LEGACY = 4;
+
+    /**
+     * Invoicing states that are invoiced: issued, paid, or legacy
+     */
+    public const INVOICES_BILLED = [self::INVOICE_ISSUED, self::INVOICE_PAID, self::INVOICE_LEGACY];
+
+    /**
+     * Translation keys of the invoicing states
+     */
+    public const INVOICE_LABELS = [self::INVOICE_NONE => 'TmdInvoiceNone', self::INVOICE_DRAFT => 'TmdInvoiceDraft', self::INVOICE_ISSUED => 'TmdInvoiceIssued', self::INVOICE_PAID => 'TmdInvoicePaid', self::INVOICE_LEGACY => 'TmdInvoiceLegacy'];
 
     /**
      * Categories of a request: the regulation of the transport, road, air or sea
@@ -180,23 +205,35 @@ class Tmd extends SaturneObject
         'date_due'         => ['type' => 'date',         'label' => 'TmdDateDue',       'enabled' => 1, 'position' => 45,  'notnull' => 0, 'visible' => 1, 'index' => 1, 'csslist' => 'nowraponall', 'help' => 'TmdDateDueHelp'],
         'fk_soc'           => ['type' => 'integer:Societe:societe/class/societe.class.php:1', 'label' => 'ThirdParty', 'picto' => 'company', 'enabled' => 'isModEnabled("societe")', 'position' => 50, 'notnull' => 0, 'visible' => 1, 'index' => 1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150'],
         'fk_socpeople'     => ['type' => 'integer:Contact:contact/class/contact.class.php:1', 'label' => 'Contact', 'picto' => 'contact', 'enabled' => 'isModEnabled("societe")', 'position' => 55, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150'],
-        'status'           => ['type' => 'smallint',     'label' => 'TmdState',         'enabled' => 1, 'position' => 60,  'notnull' => 1, 'visible' => 5, 'default' => 0, 'index' => 1, 'arrayofkeyval' => [0 => 'TmdStatusPending', 3 => 'TmdStatusSubcontracted', 1 => 'TmdStatusDone', 2 => 'TmdStatusInvoiced', 4 => 'TmdStatusErroneous'], 'searchmulti' => 1, 'csslist' => 'center nowraponall', 'help' => 'TmdStateHelp'],
-        // Done and invoiced: one column « Follow-up » in the list (two pictos, the column of done), each one on the card
+        'status'           => ['type' => 'smallint',     'label' => 'TmdState',         'enabled' => 1, 'position' => 60,  'notnull' => 1, 'visible' => 5, 'default' => 0, 'index' => 1, 'arrayofkeyval' => [0 => 'TmdStatusPending', 1 => 'TmdStatusDone', 4 => 'TmdStatusErroneous'], 'searchmulti' => 1, 'csslist' => 'center nowraponall', 'help' => 'TmdStateHelp'],
+        // Done, subcontracted and invoiced: one column « Follow-up » in the list (three pictos, the column of done), each
+        // one on the card. Invoiced is read on the invoice, never typed (its column: filters of the list)
         'done'             => ['type' => 'smallint',     'label' => 'TmdDone',          'enabled' => 1, 'position' => 65,  'notnull' => 1, 'visible' => 1, 'default' => 0, 'arrayofkeyval' => [0 => 'No', 1 => 'Yes'], 'csslist' => 'center nowraponall'],
-        'invoiced'         => ['type' => 'smallint',     'label' => 'TmdInvoiced',      'enabled' => 1, 'position' => 70,  'notnull' => 1, 'visible' => 3, 'default' => 0, 'arrayofkeyval' => [0 => 'No', 1 => 'Yes'], 'help' => 'TmdInvoicedHelp'],
+        'subcontracted'    => ['type' => 'smallint',     'label' => 'TmdSubcontracted', 'enabled' => 1, 'position' => 68,  'notnull' => 1, 'visible' => -1, 'default' => 0, 'arrayofkeyval' => [0 => 'No', 1 => 'Yes'], 'csslist' => 'center nowraponall', 'help' => 'TmdSubcontractedHelp'],
+        'invoiced'         => ['type' => 'smallint',     'label' => 'TmdInvoiced',      'enabled' => 1, 'position' => 70,  'notnull' => 1, 'visible' => -5, 'default' => 0, 'noteditable' => 1, 'noedit' => 1, 'arrayofkeyval' => self::INVOICE_LABELS, 'searchmulti' => 1, 'csslist' => 'center nowraponall', 'help' => 'TmdInvoicedHelp'],
+        // The subcontracting: who did it for us, its number for the request, what it cost (the invoice of the
+        // subcontractor checked against ours)
+        'fk_subcontractor'   => ['type' => 'integer:Societe:societe/class/societe.class.php:1:((fournisseur:=:1) AND (status:=:1))', 'label' => 'TmdSubcontractor', 'picto' => 'company', 'enabled' => 'isModEnabled("societe")', 'position' => 92, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150', 'help' => 'TmdSubcontractorHelp'],
+        'subcontractor_ref'  => ['type' => 'varchar(64)', 'label' => 'TmdSubcontractorRef', 'enabled' => 1, 'position' => 93, 'notnull' => 0, 'visible' => -1, 'searchall' => 1, 'css' => 'minwidth200', 'csslist' => 'nowraponall'],
+        'subcontractor_cost' => ['type' => 'price',       'label' => 'TmdSubcontractorCost', 'enabled' => 1, 'position' => 94, 'notnull' => 0, 'visible' => -1, 'isameasure' => 1, 'css' => 'maxwidth100', 'csslist' => 'right nowraponall'],
         'software_ref'     => ['type' => 'varchar(128)', 'label' => 'TmdSoftwareRef',   'enabled' => 1, 'position' => 75,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth200', 'csslist' => 'minwidth100', 'help' => 'TmdSoftwareRefHelp'],
+        // What the customer reads to find its request again (on the invoice): the number of the document (nomeref ID, read
+        // from the name of the document or from the subject), its purchase order, its destination (the mode: category)
+        'doc_ref'          => ['type' => 'varchar(32)',  'label' => 'TmdDocRef',        'enabled' => 1, 'position' => 76,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth150', 'csslist' => 'nowraponall', 'help' => 'TmdDocRefHelp'],
+        'order_ref'        => ['type' => 'varchar(64)',  'label' => 'TmdOrderRef',      'enabled' => 1, 'position' => 77,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth150', 'csslist' => 'nowraponall', 'help' => 'TmdOrderRefHelp'],
+        'destination'      => ['type' => 'varchar(128)', 'label' => 'TmdDestination',   'enabled' => 1, 'position' => 78,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth200', 'csslist' => 'tdoverflowmax150', 'help' => 'TmdDestinationHelp'],
         'fk_ticket'        => ['type' => 'integer:Ticket:ticket/class/ticket.class.php', 'label' => 'Ticket', 'picto' => 'ticket', 'enabled' => 'isModEnabled("ticket")', 'position' => 80, 'notnull' => 0, 'visible' => 1, 'noteditable' => 1, 'index' => 1, 'csslist' => 'nowraponall'],
         'label'            => ['type' => 'varchar(255)', 'label' => 'TmdSubject',       'enabled' => 1, 'position' => 85,  'notnull' => 0, 'visible' => 1, 'noedit' => 1, 'searchall' => 1, 'css' => 'minwidth300 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150', 'showoncombobox' => 2],
         'nb_replies'       => ['type' => 'integer',      'label' => 'TmdReplies',       'enabled' => 1, 'position' => 87,  'notnull' => 1, 'visible' => -5, 'default' => 0, 'noteditable' => 1, 'noedit' => 1, 'csslist' => 'center'],
         'date_last_reply'  => ['type' => 'datetime',     'label' => 'TmdDateLastReply', 'enabled' => 1, 'position' => 88,  'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1, 'csslist' => 'nowraponall'],
-        'fk_facture'       => ['type' => 'integer:Facture:compta/facture/class/facture.class.php', 'label' => 'TmdInvoice', 'picto' => 'bill', 'enabled' => 'isModEnabled("invoice")', 'position' => 89, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'index' => 1, 'csslist' => 'nowraponall'],
+        'fk_facture'       => ['type' => 'integer:Facture:compta/facture/class/facture.class.php', 'label' => 'TmdInvoice', 'picto' => 'bill', 'enabled' => 'isModEnabled("invoice")', 'position' => 89, 'notnull' => 0, 'visible' => -2, 'noteditable' => 1, 'index' => 1, 'csslist' => 'nowraponall'],
         'email_from'       => ['type' => 'email',        'label' => 'TmdEmailFrom',     'enabled' => 1, 'position' => 90,  'notnull' => 0, 'visible' => -1, 'noedit' => 1, 'searchall' => 1, 'css' => 'minwidth300', 'csslist' => 'tdoverflowmax150'],
         // Who did the request: the one who sent « request done » from the card, else the one who ticked done (never the
         // person the ticket is assigned to as such). A column of the list, next to the follow-up, the photo alone
         // (ActionsDolitmd::saturnePrintFieldListLoopObject()); on the card under done, photo and name
         'date_done'        => ['type' => 'datetime',     'label' => 'TmdDateDone',      'enabled' => 1, 'position' => 66,  'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
         'fk_user_done'     => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserDone', 'picto' => 'user', 'enabled' => 1, 'position' => 67, 'notnull' => 0, 'visible' => 5, 'noteditable' => 1, 'foreignkey' => 'user.rowid', 'csslist' => 'center', 'help' => 'TmdUserDoneHelp'],
-        'date_invoiced'    => ['type' => 'datetime',     'label' => 'TmdDateInvoiced',  'enabled' => 1, 'position' => 140, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
+        'date_invoiced'    => ['type' => 'date',         'label' => 'TmdDateInvoiced',  'enabled' => 1, 'position' => 140, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
         'fk_user_invoiced' => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserInvoiced', 'picto' => 'user', 'enabled' => 1, 'position' => 145, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'foreignkey' => 'user.rowid'],
         'message_id'       => ['type' => 'varchar(255)', 'label' => 'TmdMessageId',     'enabled' => 1, 'position' => 150, 'notnull' => 0, 'visible' => 0, 'noteditable' => 1],
         'track_id'         => ['type' => 'varchar(32)',  'label' => 'TmdTrackId',       'enabled' => 1, 'position' => 155, 'notnull' => 0, 'visible' => 0, 'noteditable' => 1],
@@ -333,19 +370,54 @@ class Tmd extends SaturneObject
     public $fk_user_done;
 
     /**
-     * @var int Invoiced
+     * @var int Invoicing, read on the invoice: a key of self::INVOICE_LABELS
      */
     public $invoiced = 0;
 
     /**
-     * @var int|string|null Date invoiced
+     * @var int|string|null Date of the invoice, once issued
      */
     public $date_invoiced;
 
     /**
-     * @var int|null User who ticked invoiced
+     * @var int|null User who issued the invoice (who ticked invoiced, for a legacy one)
      */
     public $fk_user_invoiced;
+
+    /**
+     * @var int Subcontracted: done by a subcontractor, never late, its ticket closed
+     */
+    public $subcontracted = 0;
+
+    /**
+     * @var int|null Subcontractor (thirdparty)
+     */
+    public $fk_subcontractor;
+
+    /**
+     * @var string|null Number of the document of the subcontractor
+     */
+    public $subcontractor_ref;
+
+    /**
+     * @var float|string|null Cost of the subcontracting
+     */
+    public $subcontractor_cost;
+
+    /**
+     * @var string|null Number of the document (nomeref ID)
+     */
+    public $doc_ref;
+
+    /**
+     * @var string|null Purchase order of the customer
+     */
+    public $order_ref;
+
+    /**
+     * @var string|null Destination of the transport
+     */
+    public $destination;
 
     /**
      * @var int User ID
@@ -425,12 +497,21 @@ class Tmd extends SaturneObject
             $this->date_mail = dol_now();
         }
 
-        // Deadline: the date of the mail plus the delay of the setup, 0 = no deadline
+        // Deadline: the date of the mail plus the delay of the setup, 0 = no deadline. Typed by hand (card, API: no mail)
+        // afterwards, with a date of reception gone by: from the day it is typed, never late as soon as it is saved
         $delay = getDolGlobalInt('DOLITMD_DELAY_DAYS', 15);
         if (empty($this->date_due) && $delay > 0) {
-            $base           = is_numeric($this->date_mail) ? (int) $this->date_mail : (int) $this->db->jdate($this->date_mail);
+            $base = is_numeric($this->date_mail) ? (int) $this->date_mail : (int) $this->db->jdate($this->date_mail);
+            if (empty($this->message_id)) {
+                $base = max($base, dol_now());
+            }
             $this->date_due = dol_time_plus_duree($base, $delay, 'd');
         }
+        if (!empty($this->subcontracted)) {
+            $this->fillSubcontracting();
+        }
+        // Number of the document and destination: from the subject (« DEMANDE DGD X1671637 PANAMA ») when not given
+        $this->fillDocFields();
 
         return parent::create($user, $noTrigger);
     }
@@ -442,7 +523,7 @@ class Tmd extends SaturneObject
      */
     public function isLate(): bool
     {
-        if (!empty($this->done) || empty($this->date_due) || in_array((int) $this->status, array_merge([self::STATUS_DELETED], self::STATES_ASIDE), true)) {
+        if (!empty($this->done) || !empty($this->subcontracted) || empty($this->date_due) || in_array((int) $this->status, array_merge([self::STATUS_DELETED], self::STATES_ASIDE), true)) {
             return false;
         }
         $due = is_numeric($this->date_due) ? (int) $this->date_due : (int) $this->db->jdate($this->date_due);
@@ -458,7 +539,7 @@ class Tmd extends SaturneObject
     public function countLate(): int
     {
         $obj = $this->db->getRow('SELECT COUNT(rowid) AS nb FROM ' . $this->db->prefix() . $this->table_element
-            . ' WHERE entity IN (' . getEntity($this->element) . ') AND status >= 0 AND status NOT IN (' . implode(',', self::STATES_ASIDE) . ') AND done = 0 AND date_due IS NOT NULL'
+            . ' WHERE entity IN (' . getEntity($this->element) . ') AND status >= 0 AND status NOT IN (' . implode(',', self::STATES_ASIDE) . ') AND done = 0 AND subcontracted = 0 AND date_due IS NOT NULL'
             . " AND date_due < '" . $this->db->idate(dol_get_first_hour(dol_now())) . "'");
 
         return is_object($obj) ? (int) $obj->nb : 0;
@@ -789,20 +870,26 @@ class Tmd extends SaturneObject
     {
         $before = null;
         if ($this->id > 0) {
-            $before = $this->db->getRow('SELECT done, invoiced, status FROM ' . $this->db->prefix() . $this->table_element . ' WHERE rowid = ' . ((int) $this->id));
+            $before = $this->db->getRow('SELECT done, subcontracted, status FROM ' . $this->db->prefix() . $this->table_element . ' WHERE rowid = ' . ((int) $this->id));
         }
         $this->stampFlags($user, is_object($before) ? $before : null);
         // The empty choice of the select of the card is « 0 »
         $this->category = self::normalizeCategory($this->category);
+        // Subcontracted now: the subcontractor and the cost of the last request subcontracted, when none is given
+        if (!empty($this->subcontracted) && is_object($before) && empty($before->subcontracted)) {
+            $this->fillSubcontracting();
+        }
+        // Number of the document and destination still empty: from the name of the document (just taken), the subject
+        $this->fillDocFields();
 
         $result = parent::update($user, $noTrigger);
-        // Done now or not any more, set aside now (subcontracted, erroneous) or not any more: the ticket follows (closed
-        // as solved, cancelled, opened again). Done to invoiced and back leave it as it is. Never a mail: the mail
-        // « request done » leaves from the button of the card only (TmdMailer::sendCardMail()), once read again
+        // Done, subcontracted, erroneous now or not any more: the ticket follows (closed as solved, cancelled, opened
+        // again). The invoice leaves it as it is. Never a mail: the mail « request done » leaves from the button of the
+        // card only (TmdMailer::sendCardMail()), once read again
         $aside = static function ($status): int {
             return in_array((int) $status, self::STATES_ASIDE, true) ? (int) $status : self::STATUS_PENDING;
         };
-        if ($result > 0 && is_object($before) && ((int) $before->done !== (int) $this->done || $aside($before->status) !== $aside($this->status))) {
+        if ($result > 0 && is_object($before) && ((int) $before->done !== (int) $this->done || (int) $before->subcontracted !== (int) $this->subcontracted || $aside($before->status) !== $aside($this->status))) {
             $this->syncTicket($user);
         }
 
@@ -856,7 +943,7 @@ class Tmd extends SaturneObject
             return;
         }
         $cancel = in_array((int) $this->status, [self::STATUS_ERRONEOUS, self::STATUS_DELETED], true);
-        if ($cancel || $this->done || (int) $this->status === self::STATUS_SUBCONTRACTED) {
+        if ($cancel || $this->done || !empty($this->subcontracted)) {
             // Closing sends the mails of the module Ticket: from the sender of DoliTMD
             require_once __DIR__ . '/tmdmailer.class.php';
             $result = TmdMailer::withTicketSender(static function () use ($ticket, $user, $cancel) {
@@ -873,27 +960,20 @@ class Tmd extends SaturneObject
     }
 
     /**
-     * Tick or untick done or invoiced, then save. Invoiced means done: ticking it ticks done too
+     * Tick or untick done or subcontracted, then save: each one alone (invoiced is read on the invoice, never ticked)
      *
      * @param  User   $user  User ticking
-     * @param  string $field done or invoiced
+     * @param  string $field done or subcontracted
      * @param  int    $value 1 ticked, 0 not ticked
      * @return int           Return integer < 0 if KO, > 0 if OK
      */
     public function setFlag(User $user, string $field, int $value): int
     {
-        if (!in_array($field, ['done', 'invoiced'], true)) {
+        if (!in_array($field, ['done', 'subcontracted'], true)) {
             $this->error = 'BadField';
             return -1;
         }
-        // Invoiced means done: ticking invoiced ticks done, unticking done unticks invoiced
         $this->$field = $value ? 1 : 0;
-        if ($field == 'invoiced' && $this->invoiced) {
-            $this->done = 1;
-        }
-        if ($field == 'done' && !$this->done) {
-            $this->invoiced = 0;
-        }
 
         $result = $this->update($user);
         if ($result > 0) {
@@ -1317,8 +1397,107 @@ class Tmd extends SaturneObject
     }
 
     /**
-     * Choose the state, then save: the ticks follow (pending, subcontracted or erroneous = none, done = done, invoiced =
-     * done and invoiced)
+     * Destination named by a text (name of a document, subject): the country named first, as the dictionary of Dolibarr
+     * names it in the language of the user (« PB2 ADR BULGARIE X1667682 » → Bulgarie). A part of the world (« Asie »)
+     * is not one
+     *
+     * @param  string $text Text read
+     * @return string       Name of the country, empty when none
+     */
+    public static function destinationFromText(string $text): string
+    {
+        global $langs;
+
+        $haystack = ' ' . self::normalizeCountryName($text) . ' ';
+        if (trim($haystack) === '') {
+            return '';
+        }
+        $found = null;
+        foreach (self::countryNames() as $name => $code) {
+            $position = strpos($haystack, ' ' . $name . ' ');
+            if ($code === 'ZZ' || $position === false) {
+                continue;
+            }
+            // The first one named; at the same place, the longest name (« Guinée équatoriale », not « Guinée »)
+            if ($found === null || $position < $found[0] || ($position === $found[0] && strlen($name) > $found[1])) {
+                $found = [$position, strlen($name), $code];
+            }
+        }
+        if ($found === null) {
+            return '';
+        }
+        $langs->load('dict');
+        $label = $langs->transnoentitiesnoconv('Country' . $found[2]);
+
+        return $label !== 'Country' . $found[2] ? $label : $found[2];
+    }
+
+    /**
+     * Number of the document and destination of the request, when it has none: read from the name of its document
+     * (nomeref ID), else from its subject. Not saved
+     *
+     * @return bool One of them filled
+     */
+    public function fillDocFields(): bool
+    {
+        $changed = false;
+        foreach ([(string) $this->software_ref, (string) $this->label] as $text) {
+            if (trim((string) $this->doc_ref) === '') {
+                $docRef = self::softwareRefParts($text)['id'];
+                if ($docRef !== '') {
+                    $this->doc_ref = dol_trunc($docRef, 32, 'right', 'UTF-8', 1);
+                    $changed       = true;
+                }
+            }
+            if (trim((string) $this->destination) === '') {
+                $destination = self::destinationFromText($text);
+                if ($destination !== '') {
+                    $this->destination = dol_trunc($destination, 128, 'right', 'UTF-8', 1);
+                    $changed           = true;
+                }
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
+     * Requests without number of document or without destination: read from the name of their document or from
+     * their subject (fillDocFields()), saved without trigger. By the activation of the module and the scheduled job
+     *
+     * @param  int $limit Requests looked at, at most
+     * @return int        Requests filled
+     */
+    public function fillMissingDocRefs(int $limit = 1000): int
+    {
+        $rows = $this->db->getRows('SELECT rowid, software_ref, label, doc_ref, destination FROM ' . $this->db->prefix() . $this->table_element . ' WHERE entity IN (' . getEntity($this->element) . ')'
+            . " AND status <> " . self::STATUS_DELETED . " AND (doc_ref IS NULL OR doc_ref = '' OR destination IS NULL OR destination = '')"
+            . " AND ((software_ref IS NOT NULL AND software_ref <> '') OR (label IS NOT NULL AND label <> '')) ORDER BY rowid DESC LIMIT " . max(1, $limit));
+        $filled = 0;
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $tmd               = new self($this->db);
+            $tmd->software_ref = $row->software_ref;
+            $tmd->label        = $row->label;
+            $tmd->doc_ref      = $row->doc_ref;
+            $tmd->destination  = $row->destination;
+            if (!$tmd->fillDocFields()) {
+                continue;
+            }
+            $sql = 'UPDATE ' . $this->db->prefix() . $this->table_element . " SET doc_ref = '" . $this->db->escape((string) $tmd->doc_ref) . "'"
+                . ", destination = '" . $this->db->escape((string) $tmd->destination) . "' WHERE rowid = " . ((int) $row->rowid);
+            // An empty one stays empty (NULL)
+            $sql = str_replace(["doc_ref = ''", "destination = ''"], ['doc_ref = NULL', 'destination = NULL'], $sql);
+            if ($this->db->query($sql)) {
+                $filled++;
+            }
+        }
+
+        return $filled;
+    }
+
+    /**
+     * Choose the state, then save: done follows (pending or erroneous = not done, done = done); subcontracted and the
+     * invoice stay as they are
      *
      * @param  User $user  User choosing
      * @param  int  $state A key of self::STATE_LABELS
@@ -1335,8 +1514,7 @@ class Tmd extends SaturneObject
     }
 
     /**
-     * Give the request a state, not saved: its ticks, and the state itself (pending, subcontracted and erroneous have the
-     * same ticks, none)
+     * Give the request a state, not saved: its tick done, and the state itself (pending and erroneous are not done)
      *
      * @param  int  $state A key of self::STATE_LABELS
      * @return bool        False when the state is not one
@@ -1346,8 +1524,7 @@ class Tmd extends SaturneObject
         if (!array_key_exists($state, self::STATE_LABELS)) {
             return false;
         }
-        $this->done     = in_array($state, [self::STATUS_DONE, self::STATUS_INVOICED], true) ? 1 : 0;
-        $this->invoiced = $state === self::STATUS_INVOICED ? 1 : 0;
+        $this->done = $state === self::STATUS_DONE ? 1 : 0;
         if ((int) $this->status !== self::STATUS_DELETED) {
             $this->status = $state;
         }
@@ -1364,8 +1541,129 @@ class Tmd extends SaturneObject
     public function hasState(int $state): bool
     {
         return array_key_exists($state, self::STATE_LABELS) && (int) $this->status === $state
-            && (int) $this->done === (in_array($state, [self::STATUS_DONE, self::STATUS_INVOICED], true) ? 1 : 0)
-            && (int) $this->invoiced === ($state === self::STATUS_INVOICED ? 1 : 0);
+            && (int) $this->done === ($state === self::STATUS_DONE ? 1 : 0);
+    }
+
+    /**
+     * Subcontracted without subcontractor nor cost: those of the last request subcontracted (the same subcontractor most
+     * of the time), not saved
+     *
+     * @return void
+     */
+    protected function fillSubcontracting(): void
+    {
+        if (!empty($this->fk_subcontractor) && $this->subcontractor_cost !== null && $this->subcontractor_cost !== '') {
+            return;
+        }
+        $last = $this->db->getRow('SELECT fk_subcontractor, subcontractor_cost FROM ' . $this->db->prefix() . $this->table_element
+            . ' WHERE entity IN (' . getEntity($this->element) . ') AND subcontracted = 1 AND fk_subcontractor > 0 AND rowid <> ' . ((int) $this->id)
+            . ' ORDER BY tms DESC, rowid DESC');
+        if (!is_object($last)) {
+            return;
+        }
+        if (empty($this->fk_subcontractor)) {
+            $this->fk_subcontractor = (int) $last->fk_subcontractor;
+        }
+        if (($this->subcontractor_cost === null || $this->subcontractor_cost === '') && $last->subcontractor_cost !== null) {
+            $this->subcontractor_cost = (float) $last->subcontractor_cost;
+        }
+    }
+
+    /**
+     * Invoicing of the requests read again on their invoice: the only way it changes (the invoice made by « Create the
+     * invoices », validated, paid, reopened, abandoned, deleted). Called by the triggers of the invoices, and before the
+     * list, the card, the statistics, the API and the scheduled job read it (an invoice changed without trigger).
+     * The date is the one of the invoice, the user the one who validated it. A request whose invoice is gone loses it
+     * (it may be invoiced again); a legacy one (ticked by hand, no invoice) is left as it is
+     *
+     * @param  DoliDB $db        Database handler
+     * @param  int    $invoiceId Only the requests of this invoice, 0 = all of them
+     * @return int               Requests changed, < 0 on error
+     */
+    public static function refreshInvoiceStates(DoliDB $db, int $invoiceId = 0): int
+    {
+        require_once DOL_DOCUMENT_ROOT . '/compta/facture/class/facture.class.php';
+
+        $p     = $db->prefix();
+        $sql   = 'SELECT t.rowid, t.invoiced, t.date_invoiced, t.fk_user_invoiced, f.rowid AS invoice_id, f.fk_statut AS invoice_status, f.datef, f.fk_user_valid'
+            . ' FROM ' . $p . 'dolitmd_tmd AS t LEFT JOIN ' . $p . 'facture AS f ON f.rowid = t.fk_facture'
+            . ' WHERE t.fk_facture > 0' . ($invoiceId > 0 ? ' AND t.fk_facture = ' . $invoiceId : '');
+        $resql = $db->query($sql);
+        if (!$resql) {
+            dol_syslog(__METHOD__ . ' ' . $db->lasterror(), LOG_ERR);
+            return -1;
+        }
+        $changes = [];
+        while ($obj = $db->fetch_object($resql)) {
+            $state = self::invoiceStateOf($obj->invoice_id === null ? null : (int) $obj->invoice_status);
+            $date  = in_array($state, self::INVOICES_BILLED, true) ? (int) $db->jdate($obj->datef) : 0;
+            $by    = in_array($state, self::INVOICES_BILLED, true) ? (int) $obj->fk_user_valid : 0;
+            if ($obj->invoice_id === null || $state !== (int) $obj->invoiced || $date !== (int) $db->jdate($obj->date_invoiced) || $by !== (int) $obj->fk_user_invoiced) {
+                $changes[(int) $obj->rowid] = 'invoiced = ' . $state . ', date_invoiced = ' . ($date > 0 ? "'" . $db->idate($date) . "'" : 'NULL')
+                    . ', fk_user_invoiced = ' . ($by > 0 ? $by : 'NULL') . ($obj->invoice_id === null ? ', fk_facture = NULL' : '');
+            }
+        }
+        $db->free($resql);
+        foreach ($changes as $id => $set) {
+            if (!$db->query('UPDATE ' . $p . 'dolitmd_tmd SET ' . $set . ' WHERE rowid = ' . $id)) {
+                dol_syslog(__METHOD__ . ' ' . $db->lasterror(), LOG_ERR);
+                return -1;
+            }
+        }
+
+        return count($changes);
+    }
+
+    /**
+     * Invoicing state of an invoice status: draft, issued (validated, partly paid included), paid (closed, partly paid
+     * included), none (abandoned, or no invoice)
+     *
+     * @param  int|null $invoiceStatus Status of the invoice, null when there is none
+     * @return int                     A key of self::INVOICE_LABELS
+     */
+    public static function invoiceStateOf(?int $invoiceStatus): int
+    {
+        switch ($invoiceStatus) {
+            case Facture::STATUS_DRAFT:
+                return self::INVOICE_DRAFT;
+            case Facture::STATUS_VALIDATED:
+                return self::INVOICE_ISSUED;
+            case Facture::STATUS_CLOSED:
+                return self::INVOICE_PAID;
+            default:
+                return self::INVOICE_NONE;
+        }
+    }
+
+    /**
+     * The request is invoiced: its invoice issued or paid, or ticked by hand before (legacy)
+     *
+     * @return bool
+     */
+    public function isBilled(): bool
+    {
+        return in_array((int) $this->invoiced, self::INVOICES_BILLED, true);
+    }
+
+    /**
+     * The request may be invoiced by « Create the invoices »: alive, not erroneous, with a thirdparty, without invoice
+     * alive (none, or abandoned), never invoiced by hand before
+     *
+     * @return string Translation key of why not, empty when it may
+     */
+    public function whyNotInvoiceable(): string
+    {
+        if ((int) $this->status === self::STATUS_ERRONEOUS) {
+            return 'TmdInvoiceErroneous';
+        }
+        if ((int) $this->invoiced !== self::INVOICE_NONE) {
+            return 'TmdInvoiceAlready';
+        }
+        if (empty($this->fk_soc)) {
+            return 'TmdInvoiceNoThirdparty';
+        }
+
+        return '';
     }
 
     /**
@@ -1425,7 +1723,8 @@ class Tmd extends SaturneObject
     }
 
     /**
-     * State from the ticks, and who ticked them and when (kept while ticked, cleared when unticked)
+     * State from the tick done, and who ticked it and when (kept while ticked, cleared when unticked). A request
+     * subcontracted is done by its subcontractor: never by the one who ticks it. Invoiced is left to the invoice
      *
      * @param  User        $user   User saving
      * @param  object|null $before Ticks saved in the database (null on creation)
@@ -1433,24 +1732,25 @@ class Tmd extends SaturneObject
      */
     protected function stampFlags(User $user, ?object $before): void
     {
-        $this->done     = empty($this->done) ? 0 : 1;
-        $this->invoiced = empty($this->invoiced) ? 0 : 1;
-        foreach (['done', 'invoiced'] as $field) {
-            $dateField = 'date_' . $field;
-            $userField = 'fk_user_' . $field;
-            $wasTicked = $before !== null && !empty($before->$field);
-            // Ticked now: stamped, unless a date is given on creation (request typed by hand afterwards)
-            if ($this->$field && !$wasTicked && ($before !== null || empty($this->$dateField))) {
-                $this->$dateField = dol_now();
-                $this->$userField = $user->id > 0 ? $user->id : null;
-            } elseif (!$this->$field) {
-                $this->$dateField = null;
-                $this->$userField = null;
-            }
+        $this->done          = empty($this->done) ? 0 : 1;
+        $this->subcontracted = empty($this->subcontracted) ? 0 : 1;
+        $this->invoiced      = array_key_exists((int) $this->invoiced, self::INVOICE_LABELS) ? (int) $this->invoiced : self::INVOICE_NONE;
+        $wasDone             = $before !== null && !empty($before->done);
+        // Ticked now: stamped, unless a date is given on creation (request typed by hand afterwards)
+        if ($this->done && !$wasDone && ($before !== null || empty($this->date_done))) {
+            $this->date_done    = dol_now();
+            $this->fk_user_done = $user->id > 0 && !$this->subcontracted ? $user->id : null;
+        } elseif (!$this->done) {
+            $this->date_done    = null;
+            $this->fk_user_done = null;
         }
-        // Neither ticked: subcontracted or erroneous stays so, anything else is pending
+        // Subcontracted: done by the subcontractor, never by the one who ticked done before
+        if ($this->subcontracted) {
+            $this->fk_user_done = null;
+        }
+        // Not done: erroneous stays so, anything else is pending
         if ((int) $this->status !== self::STATUS_DELETED) {
-            $this->status = $this->invoiced ? self::STATUS_INVOICED : ($this->done ? self::STATUS_DONE : (in_array((int) $this->status, self::STATES_ASIDE, true) ? (int) $this->status : self::STATUS_PENDING));
+            $this->status = $this->done ? self::STATUS_DONE : (in_array((int) $this->status, self::STATES_ASIDE, true) ? (int) $this->status : self::STATUS_PENDING);
         }
     }
 
@@ -1470,9 +1770,19 @@ class Tmd extends SaturneObject
     {
         global $user;
 
-        if (in_array($key, ['done', 'invoiced'], true) && $this->id > 0) {
+        if (in_array($key, ['done', 'subcontracted'], true) && $this->id > 0) {
             require_once __DIR__ . '/../lib/dolitmd.lib.php';
             return dolitmd_flag_html($this, $key, $user->hasRight('dolitmd', 'tmd', 'write'));
+        }
+        // Done by the subcontractor of a request subcontracted
+        if ($key === 'fk_user_done' && $this->id > 0 && !empty($this->subcontracted)) {
+            require_once __DIR__ . '/../lib/dolitmd.lib.php';
+            return dolitmd_done_by_html($this, false);
+        }
+        // Invoicing: read on the invoice, never ticked, with the invoice
+        if ($key === 'invoiced' && $this->id > 0) {
+            require_once __DIR__ . '/../lib/dolitmd.lib.php';
+            return dolitmd_invoice_state_html($this) . dolitmd_invoice_html($this);
         }
         // Deadline: late or near, as in the list
         if ($key === 'date_due' && $this->id > 0) {
@@ -1521,13 +1831,10 @@ class Tmd extends SaturneObject
 
         $labels = [
             self::STATUS_DELETED       => ['Deleted', 'status9'],
-            // Amber to do, violet at a subcontractor, green done (to invoice), grey closed, brown erroneous (as a refused
-            // piece of Dolibarr): the colours of the cards above the list (violet: a class of DoliTMD, no badge of
-            // Dolibarr has it)
+            // Amber to do, green done, brown erroneous (as a refused piece of Dolibarr): the colours of the cards above
+            // the list
             self::STATUS_PENDING       => ['TmdStatusPending', 'status1'],
-            self::STATUS_SUBCONTRACTED => ['TmdStatusSubcontracted', 'status5', 'dolitmd-badge-subcontracted'],
             self::STATUS_DONE          => ['TmdStatusDone', 'status4'],
-            self::STATUS_INVOICED      => ['TmdStatusInvoiced', 'status6'],
             self::STATUS_ERRONEOUS     => ['TmdStatusErroneous', 'status8'],
         ];
         $info  = $labels[$status] ?? $labels[self::STATUS_PENDING];
@@ -1543,7 +1850,7 @@ class Tmd extends SaturneObject
      */
     public function countByStatus(): array
     {
-        $out = [self::STATUS_PENDING => 0, self::STATUS_SUBCONTRACTED => 0, self::STATUS_DONE => 0, self::STATUS_INVOICED => 0, self::STATUS_ERRONEOUS => 0];
+        $out = [self::STATUS_PENDING => 0, self::STATUS_DONE => 0, self::STATUS_ERRONEOUS => 0];
         $sql = 'SELECT status, COUNT(rowid) AS nb FROM ' . $this->db->prefix() . $this->table_element;
         $sql .= ' WHERE entity IN (' . getEntity($this->element) . ') AND status >= 0 GROUP BY status';
         $resql = $this->db->query($sql);
@@ -1552,6 +1859,29 @@ class Tmd extends SaturneObject
         }
 
         return $out;
+    }
+
+    /**
+     * Count the requests subcontracted, to invoice, invoiced and paid, for the cards above the list. To invoice: done
+     * (by us or by the subcontractor), its invoice not issued yet (none or draft). Invoiced: issued and not paid, or
+     * legacy
+     *
+     * @return array{subcontracted:int,toInvoice:int,invoiced:int,paid:int}
+     */
+    public function countFollowUp(): array
+    {
+        $obj = $this->db->getRow('SELECT SUM(CASE WHEN subcontracted = 1 THEN 1 ELSE 0 END) AS subcontracted,'
+            . ' SUM(CASE WHEN status = ' . self::STATUS_DONE . ' AND invoiced IN (' . self::INVOICE_NONE . ', ' . self::INVOICE_DRAFT . ') THEN 1 ELSE 0 END) AS to_invoice,'
+            . ' SUM(CASE WHEN invoiced IN (' . self::INVOICE_ISSUED . ', ' . self::INVOICE_LEGACY . ') THEN 1 ELSE 0 END) AS invoiced,'
+            . ' SUM(CASE WHEN invoiced = ' . self::INVOICE_PAID . ' THEN 1 ELSE 0 END) AS paid'
+            . ' FROM ' . $this->db->prefix() . $this->table_element . ' WHERE entity IN (' . getEntity($this->element) . ') AND status >= 0');
+
+        return [
+            'subcontracted' => is_object($obj) ? (int) $obj->subcontracted : 0,
+            'toInvoice'     => is_object($obj) ? (int) $obj->to_invoice : 0,
+            'invoiced'      => is_object($obj) ? (int) $obj->invoiced : 0,
+            'paid'          => is_object($obj) ? (int) $obj->paid : 0,
+        ];
     }
 
     /**

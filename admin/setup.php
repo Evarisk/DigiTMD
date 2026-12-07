@@ -37,6 +37,7 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
 require_once __DIR__ . '/../lib/dolitmd.lib.php';
 require_once __DIR__ . '/../class/tmdmailer.class.php';
 require_once __DIR__ . '/../class/tmdmailhandler.class.php';
+require_once __DIR__ . '/../class/tmdinvoicer.class.php';
 
 // Global variables definitions
 global $conf, $db, $langs, $user;
@@ -106,6 +107,17 @@ if ($action == 'set_config' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     dolibarr_set_const($db, 'DOLITMD_DELAY_DAYS', (string) $delay, 'chaine', 0, '', $conf->entity);
     if (GETPOSTISSET('invoice_product')) {
         dolibarr_set_const($db, 'DOLITMD_INVOICE_PRODUCT', $productId > 0 ? (string) $productId : '', 'chaine', 0, '', $conf->entity);
+    }
+    // Invoices made: their project, the thirdparties invoiced per request (their purchase order on each invoice), one
+    // line per requester
+    if (GETPOSTISSET('invoice_project')) {
+        $projectId = GETPOSTINT('invoice_project');
+        dolibarr_set_const($db, 'DOLITMD_INVOICE_PROJECT', $projectId > 0 ? (string) $projectId : '', 'chaine', 0, '', $conf->entity);
+    }
+    if (GETPOSTISSET('invoice_settings')) {
+        $perRequest = array_values(array_unique(array_filter(array_map('intval', (array) GETPOST('invoice_per_request', 'array:int')))));
+        dolibarr_set_const($db, 'DOLITMD_INVOICE_PER_REQUEST_SOCIDS', implode(',', $perRequest), 'chaine', 0, '', $conf->entity);
+        dolibarr_set_const($db, 'DOLITMD_INVOICE_GROUP_BY_REQUESTER', GETPOSTINT('invoice_group_by_requester') ? '1' : '0', 'chaine', 0, '', $conf->entity);
     }
 
     setEventMessages($langs->trans('TmdSetupSaved'), []);
@@ -204,6 +216,39 @@ if (isModEnabled('invoice') && (isModEnabled('service') || isModEnabled('product
 }
 print '</td>';
 print '</tr>';
+if (isModEnabled('invoice')) {
+    print '<input type="hidden" name="invoice_settings" value="1">';
+    // Project of the invoices
+    if (isModEnabled('project')) {
+        require_once DOL_DOCUMENT_ROOT . '/core/class/html.formprojet.class.php';
+        $formProject = new FormProjets($db);
+        print '<tr class="oddeven"><td><label for="invoice_project">' . $langs->trans('TmdSetupInvoiceProject') . '</label></td>';
+        print '<td>' . $langs->trans('TmdSetupInvoiceProjectHelp') . '</td>';
+        print '<td>' . img_picto('', 'project', 'class="pictofixedwidth"') . $formProject->select_projects(-1, (string) getDolGlobalInt('DOLITMD_INVOICE_PROJECT'), 'invoice_project', 0, 0, 1, 1, 0, 0, 0, '', 1, 0, 'minwidth300 maxwidth400 widthcentpercentminusx') . '</td>';
+        print '</tr>';
+    }
+    // Thirdparties invoiced one invoice per request: among those that have requests
+    $socs  = [];
+    $resql = $db->query('SELECT DISTINCT s.rowid, s.nom FROM ' . $db->prefix() . 'dolitmd_tmd AS t INNER JOIN ' . $db->prefix() . 'societe AS s ON s.rowid = t.fk_soc'
+        . ' WHERE t.entity IN (' . getEntity('tmd') . ') AND t.status >= 0 ORDER BY s.nom');
+    while ($resql && ($obj = $db->fetch_object($resql))) {
+        $socs[(int) $obj->rowid] = (string) $obj->nom;
+    }
+    foreach (TmdInvoicer::perRequestThirdparties() as $socId) {
+        if (!isset($socs[$socId])) {
+            $socs[$socId] = dolitmd_thirdparty_name($socId) ?: '#' . $socId;
+        }
+    }
+    print '<tr class="oddeven"><td><label for="invoice_per_request">' . $langs->trans('TmdSetupInvoicePerRequest') . '</label></td>';
+    print '<td>' . $langs->trans('TmdSetupInvoicePerRequestHelp') . '</td>';
+    print '<td>' . img_picto('', 'company', 'class="pictofixedwidth"') . Form::multiselectarray('invoice_per_request', $socs, TmdInvoicer::perRequestThirdparties(), 0, 0, 'minwidth300 maxwidth400 widthcentpercentminusx', 0, 0, '', '', $langs->transnoentities('TmdSetupInvoicePerThirdparty')) . '</td>';
+    print '</tr>';
+    // One line per requester, its requests listed
+    print '<tr class="oddeven"><td><label for="invoice_group_by_requester">' . $langs->trans('TmdSetupInvoiceGroupByRequester') . '</label></td>';
+    print '<td>' . $langs->trans('TmdSetupInvoiceGroupByRequesterHelp') . '</td>';
+    print '<td>' . $form->selectyesno('invoice_group_by_requester', getDolGlobalInt('DOLITMD_INVOICE_GROUP_BY_REQUESTER'), 1) . '</td>';
+    print '</tr>';
+}
 print '</table>';
 
 print $form->buttonsSaveCancel('Save', '');

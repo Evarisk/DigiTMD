@@ -41,8 +41,8 @@ window.dolitmd.tmd.init = function() {
 };
 
 /**
- * Rows of the list greyed while their request is subcontracted (3) or erroneous (4): its state is given by the column
- * « State » or « Follow-up » (either may be hidden)
+ * Rows of the list greyed while their request is erroneous (4): its state is given by the column « State » or
+ * « Follow-up » (either may be hidden). A subcontracted one is a request as any other: done, invoiced
  *
  * @param   {jQuery} rows Rows of the list (tr[data-rowid])
  * @returns {void}
@@ -51,7 +51,6 @@ window.dolitmd.tmd.markRows = function(rows) {
   rows.each(function() {
     const row   = $(this);
     const state = String(row.find('[data-dolitmd-state]').first().attr('data-dolitmd-state'));
-    row.toggleClass('dolitmd-row--subcontracted', state === '3');
     row.toggleClass('dolitmd-row--erroneous', state === '4');
   });
 };
@@ -152,7 +151,7 @@ window.dolitmd.tmd.send = function(element, data, onError) {
 };
 
 /**
- * A picto clicked: done or invoiced, set or cancelled (setting invoiced sets done too)
+ * A picto clicked: done or subcontracted, set or cancelled, each one alone
  *
  * @returns {void}
  */
@@ -195,15 +194,19 @@ window.dolitmd.tmd.saveState = function() {
  * @returns {void}
  */
 window.dolitmd.tmd.refresh = function(answer) {
-  ['done', 'invoiced'].forEach(function(field) {
+  ['done', 'subcontracted'].forEach(function(field) {
     $('.dolitmd-flag-input[data-id="' + answer.id + '"][data-field="' + field + '"]').closest('.dolitmd-flag').replaceWith(answer.flags[field]);
   });
-  // The link to the invoice, after the pictos of the list: shown while the request is invoiced
-  var flags = $('.dolitmd-flag-input[data-id="' + answer.id + '"][data-field="invoiced"]').closest('.dolitmd-flags');
+  // Invoicing: read on the invoice, drawn again as it is
+  $('.dolitmd-flag--invoiced[data-id="' + answer.id + '"]').replaceWith(answer.flags.invoiced);
+  // The link to the invoice, after the pictos of the list
+  var flags = $('.dolitmd-flags[data-id="' + answer.id + '"]');
   flags.find('.dolitmd-invoice-link').remove();
   flags.append(answer.invoice || '');
   flags.attr('data-dolitmd-state', answer.code);
   $('tr[data-rowid="' + answer.id + '"] td[data-colkey="status"]').html(answer.state);
+  // Done by: the user who ticked done, or the subcontractor
+  $('tr[data-rowid="' + answer.id + '"] td[data-colkey="fk_user_done"]').html(answer.doneBy || '');
   window.dolitmd.tmd.markRows($('tr[data-rowid="' + answer.id + '"]'));
   // Deadline: a request done is late no more
   $('tr[data-rowid="' + answer.id + '"] td[data-colkey="date_due"]').html(answer.due || '');
@@ -216,6 +219,10 @@ window.dolitmd.tmd.refresh = function(answer) {
   }
   if ($('.dolitmd-flag-input[data-id="' + answer.id + '"]').closest('.fichecenter').length) {
     $('.statusref').first().html(answer.status);
+    // On the card, subcontracted changes the fields shown (subcontractor, cost taken from the last one, done by)
+    if (answer.field === 'subcontracted') {
+      window.location.reload();
+    }
   }
 };
 

@@ -93,12 +93,12 @@ $size = static function (int $bytes) use ($langs): string {
         <?php
         // Screen « request »: its state, its steps, its documents
         $state    = (int) $object->status;
-        $isDone   = !empty($object->done);
         // Erroneous: the customer sees its request closed, without more (no step going on)
         $isClosed = $state === Tmd::STATUS_ERRONEOUS;
-        // Subcontracted: an internal matter, the customer sees its request being processed
-        $stateKeys = [Tmd::STATUS_PENDING => 'pending', Tmd::STATUS_SUBCONTRACTED => 'pending', Tmd::STATUS_DONE => 'done', Tmd::STATUS_INVOICED => 'invoiced', Tmd::STATUS_ERRONEOUS => 'closed'];
-        $stateKey  = $stateKeys[$state] ?? 'pending';
+        // Its invoice issued (or paid): done and invoiced for the customer. Subcontracted is an internal matter, never told
+        $isBilled = !$isClosed && $object->isBilled();
+        $isDone   = !$isClosed && (!empty($object->done) || $isBilled);
+        $stateKey = $isClosed ? 'closed' : ($isBilled ? 'invoiced' : ($isDone ? 'done' : 'pending'));
 
         // The deadline is told while it is ahead only
         $due      = empty($object->date_due) ? 0 : (is_numeric($object->date_due) ? (int) $object->date_due : (int) $db->jdate($object->date_due));

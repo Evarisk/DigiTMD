@@ -87,6 +87,10 @@ saturne_check_access($permissiontoread, $object);
 if ($object->id > 0 && $permissiontoadd && in_array($action, ['', 'view'], true)) {
     $object->fillSoftwareRefFromDocuments($user);
 }
+// Its invoicing read on its invoice, as it is now (an invoice changed without trigger)
+if ($object->id > 0 && (int) $object->fk_facture > 0 && isModEnabled('invoice') && Tmd::refreshInvoiceStates($db, (int) $object->fk_facture) > 0) {
+    $object->fetch($object->id);
+}
 
 /*
  * Actions

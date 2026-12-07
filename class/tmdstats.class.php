@@ -159,7 +159,7 @@ class TmdStats
      */
     protected function loadRequests(): void
     {
-        $sql = 'SELECT t.rowid, t.ref, t.label, t.category, t.status, t.done, t.invoiced, t.fk_soc, s.nom AS soc_name,'
+        $sql = 'SELECT t.rowid, t.ref, t.label, t.category, t.status, t.done, t.subcontracted, t.invoiced, t.fk_soc, s.nom AS soc_name,'
             . ' t.fk_user_done, t.date_mail, t.date_creation, t.date_due, t.date_done, t.date_invoiced'
             . ' FROM ' . $this->db->prefix() . 'dolitmd_tmd AS t'
             . ' LEFT JOIN ' . $this->db->prefix() . 'societe AS s ON s.rowid = t.fk_soc'
@@ -177,6 +177,7 @@ class TmdStats
             $obj->date_done     = (int) $this->db->jdate($obj->date_done);
             $obj->date_invoiced = (int) $this->db->jdate($obj->date_invoiced);
             $obj->status        = (int) $obj->status;
+            $obj->invoiced      = (int) $obj->invoiced;
             $obj->category      = Tmd::normalizeCategory($obj->category) ?? '';
             $this->requests[(int) $obj->rowid] = $obj;
         }
@@ -226,8 +227,29 @@ class TmdStats
      */
     protected function isLate(object $request): bool
     {
-        return empty($request->done) && $request->date_due > 0 && !in_array($request->status, Tmd::STATES_ASIDE, true)
+        return empty($request->done) && empty($request->subcontracted) && $request->date_due > 0 && !in_array($request->status, Tmd::STATES_ASIDE, true)
             && $request->date_due < dol_get_first_hour($this->now);
+    }
+
+    /**
+     * To invoice today, as the card of the list: done, its invoice not issued yet (none or draft)
+     *
+     * @param  object $request Row of loadRequests()
+     * @return bool
+     */
+    protected function isToInvoice(object $request): bool
+    {
+        return $request->status === Tmd::STATUS_DONE && in_array($request->invoiced, [Tmd::INVOICE_NONE, Tmd::INVOICE_DRAFT], true);
+    }
+
+    /**
+     * Query of the list showing the requests to invoice
+     *
+     * @return string
+     */
+    protected function toInvoiceQuery(): string
+    {
+        return '&search_status[]=' . Tmd::STATUS_DONE . '&search_invoiced[]=' . Tmd::INVOICE_NONE . '&search_invoiced[]=' . Tmd::INVOICE_DRAFT;
     }
 
     /**
@@ -299,7 +321,7 @@ class TmdStats
     {
         $yesterday = dol_time_plus_duree($this->now, -1, 'd');
 
-        return '&search_done=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_date_due_dtendday=' . dol_print_date($yesterday, '%d')
+        return '&search_done=0&search_subcontracted=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_date_due_dtendday=' . dol_print_date($yesterday, '%d')
             . '&search_date_due_dtendmonth=' . dol_print_date($yesterday, '%m') . '&search_date_due_dtendyear=' . dol_print_date($yesterday, '%Y');
     }
 
@@ -322,11 +344,12 @@ class TmdStats
             }
             if ($this->inPeriod($request->received)) {
                 $count['received']++;
-                $count['subcontracted'] += $request->status === Tmd::STATUS_SUBCONTRACTED ? 1 : 0;
+                $count['subcontracted'] += !empty($request->subcontracted) ? 1 : 0;
             }
             $count['previousReceived'] += $this->between($request->received, $this->comparisonStart, $this->comparisonEnd) ? 1 : 0;
-            $count['toInvoice']        += $request->status === Tmd::STATUS_DONE ? 1 : 0;
-            $count['invoiced']         += !empty($request->invoiced) && $this->inPeriod($request->date_invoiced) ? 1 : 0;
+            $count['toInvoice']        += $this->isToInvoice($request) ? 1 : 0;
+            // Invoiced over the period: the date of the invoice, once issued
+            $count['invoiced']         += in_array($request->invoiced, Tmd::INVOICES_BILLED, true) && $this->inPeriod($request->date_invoiced) ? 1 : 0;
             if (empty($request->done)) {
                 continue;
             }
@@ -375,7 +398,7 @@ class TmdStats
                 'evolution' => $this->evolution($count['done'], $count['previousDone'], $compare),
                 'detail'    => $nbTimes > 0 ? $langs->transnoentities('TmdStatsTimes', self::days(array_sum($times) / $nbTimes), self::days($median)) : $langs->transnoentities('TmdStatsNoTime'),
                 'alert'     => '',
-                'url'       => $this->listUrl('&search_status[]=' . Tmd::STATUS_DONE . '&search_status[]=' . Tmd::STATUS_INVOICED),
+                'url'       => $this->listUrl('&search_status[]=' . Tmd::STATUS_DONE),
             ],
             [
                 'tone'      => 'delay',
@@ -395,7 +418,7 @@ class TmdStats
                 'evolution' => '',
                 'detail'    => $langs->transnoentities('TmdStatsInvoicedNb', $count['invoiced']),
                 'alert'     => '',
-                'url'       => $this->listUrl('&search_status[]=' . Tmd::STATUS_DONE),
+                'url'       => $this->listUrl($this->toInvoiceQuery()),
             ],
         ];
     }
@@ -468,24 +491,36 @@ class TmdStats
     {
         global $langs;
 
+        // Pending, done to invoice, invoiced (issued, not paid), paid: one each. Subcontracted: among all of them
         $states = [
-            Tmd::STATUS_PENDING       => ['TmdStatusPending', 'pending'],
-            Tmd::STATUS_SUBCONTRACTED => ['TmdStatusSubcontracted', 'subcontracted'],
-            Tmd::STATUS_DONE          => ['TmdStatusDoneToInvoice', 'done'],
-            Tmd::STATUS_INVOICED      => ['TmdStatusInvoiced', 'invoiced'],
+            'pending'       => ['TmdStatusPending', '&search_status[]=' . Tmd::STATUS_PENDING],
+            'done'          => ['TmdStatusDoneToInvoice', $this->toInvoiceQuery()],
+            'invoiced'      => ['TmdInvoicedPlural', '&search_invoiced[]=' . Tmd::INVOICE_ISSUED . '&search_invoiced[]=' . Tmd::INVOICE_LEGACY],
+            'paid'          => ['TmdPaidPlural', '&search_invoiced[]=' . Tmd::INVOICE_PAID],
+            'subcontracted' => ['TmdSubcontractedPlural', '&search_subcontracted=1'],
         ];
         $counts = array_fill_keys(array_keys($states), 0);
         $late   = 0;
         foreach ($this->requests as $request) {
             $late += $this->isLate($request) ? 1 : 0;
-            if (isset($counts[$request->status]) && $this->inPeriod($request->received)) {
-                $counts[$request->status]++;
+            if (!$this->isRequest($request) || !$this->inPeriod($request->received)) {
+                continue;
             }
+            if ($request->invoiced === Tmd::INVOICE_PAID) {
+                $counts['paid']++;
+            } elseif (in_array($request->invoiced, Tmd::INVOICES_BILLED, true)) {
+                $counts['invoiced']++;
+            } elseif ($request->status === Tmd::STATUS_DONE) {
+                $counts['done']++;
+            } else {
+                $counts['pending']++;
+            }
+            $counts['subcontracted'] += !empty($request->subcontracted) ? 1 : 0;
         }
 
         $rows = [];
-        foreach ($states as $status => $state) {
-            $rows[] = ['label' => $langs->transnoentities($state[0]), 'tone' => $state[1], 'nb' => $counts[$status], 'url' => $this->listUrl('&search_status[]=' . $status)];
+        foreach ($states as $tone => $state) {
+            $rows[] = ['label' => $langs->transnoentities($state[0]), 'tone' => $tone, 'nb' => $counts[$tone], 'url' => $this->listUrl($state[1])];
         }
 
         return ['rows' => $this->withWidths($rows), 'max' => max($counts), 'late' => $late, 'lateUrl' => $this->listUrl($this->lateQuery())];
@@ -623,7 +658,7 @@ class TmdStats
             }
             $perSoc[$socId]['received']++;
             $perSoc[$socId]['done']      += !empty($request->done) ? 1 : 0;
-            $perSoc[$socId]['toInvoice'] += $request->status === Tmd::STATUS_DONE ? 1 : 0;
+            $perSoc[$socId]['toInvoice'] += $this->isToInvoice($request) ? 1 : 0;
             $time = $this->processingTime($request);
             if ($time > 0) {
                 $perSoc[$socId]['times'][] = $time;
