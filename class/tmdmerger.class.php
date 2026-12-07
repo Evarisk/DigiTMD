@@ -190,7 +190,7 @@ class TmdMerger
         $target->date_last_reply = $last > 0 ? $last : null;
 
         // What the request kept lacks
-        foreach (['software_ref', 'category', 'fk_soc', 'fk_socpeople', 'email_from'] as $field) {
+        foreach (['software_ref', 'doc_ref', 'order_ref', 'destination', 'category', 'fk_soc', 'fk_socpeople', 'email_from', 'subcontracted', 'fk_subcontractor', 'subcontractor_ref', 'subcontractor_cost'] as $field) {
             if (empty($target->$field) && !empty($source->$field)) {
                 $target->$field = $source->$field;
             }
