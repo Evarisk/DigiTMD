@@ -75,11 +75,11 @@ function dolitmd_assets_html(): string
 }
 
 /**
- * Done or invoiced of a TMD request as a picto, coloured when it is so, saved at once by js/modules/tmd.js (a real
- * checkbox lies under the picto: keyboard, screen readers)
+ * Done or subcontracted of a TMD request as a picto, coloured when it is so, saved at once by js/modules/tmd.js (a
+ * real checkbox lies under the picto: keyboard, screen readers)
  *
  * @param  Tmd    $object   TMD request
- * @param  string $field    done or invoiced
+ * @param  string $field    done or subcontracted
  * @param  bool   $canWrite The user may change it
  * @return string           HTML of the picto
  */
@@ -87,16 +87,26 @@ function dolitmd_flag_html(Tmd $object, string $field, bool $canWrite): string
 {
     global $langs;
 
-    $ticked    = !empty($object->$field);
-    $dateField = 'date_' . $field;
-    $title     = $langs->transnoentities($field == 'done' ? ($ticked ? 'TmdDone' : 'TmdNotDone') : ($ticked ? 'TmdInvoiced' : 'TmdNotInvoiced'));
-    if ($ticked && !empty($object->$dateField)) {
-        $title .= ' : ' . dol_print_date($object->$dateField, 'dayhour', 'tzuserrel');
+    $ticked = !empty($object->$field);
+    if ($field == 'done') {
+        $title = $langs->transnoentities($ticked ? 'TmdDone' : 'TmdNotDone');
+        if ($ticked && !empty($object->date_done)) {
+            $title .= ' : ' . dol_print_date($object->date_done, 'dayhour', 'tzuserrel');
+        }
+        $icon = 'fa-check-circle';
+    } else {
+        $title = $langs->transnoentities($ticked ? 'TmdSubcontracted' : 'TmdNotSubcontracted');
+        if ($ticked && (int) $object->fk_subcontractor > 0) {
+            $title .= ' : ' . dolitmd_thirdparty_name((int) $object->fk_subcontractor);
+        }
+        if ($ticked && (string) $object->subcontractor_ref !== '') {
+            $title .= ' (' . $object->subcontractor_ref . ')';
+        }
+        $icon = 'fa-people-arrows';
     }
     if ($canWrite) {
         $title .= ' — ' . $langs->transnoentities($ticked ? 'TmdClickToCancel' : 'TmdClickToSet');
     }
-    $icon = $field == 'done' ? 'fa-check-circle' : 'fa-file-invoice-dollar';
 
     $out  = '<label class="dolitmd-flag dolitmd-flag--' . dol_escape_htmltag($field) . ($ticked ? ' dolitmd-flag--on' : '') . ($canWrite ? '' : ' dolitmd-flag--readonly') . ' classfortooltip" title="' . dol_escape_htmltag($title) . '">';
     $out .= '<input type="checkbox" class="dolitmd-flag-input" data-id="' . ((int) $object->id) . '" data-field="' . dol_escape_htmltag($field) . '"';
@@ -109,21 +119,65 @@ function dolitmd_flag_html(Tmd $object, string $field, bool $canWrite): string
 }
 
 /**
- * Done and invoiced side by side: the column « Follow-up » of the list, then the invoice of an invoiced request. Its
- * state too, for js/modules/tmd.js (row of a subcontracted or erroneous request greyed, column « State » hidden or not)
+ * Invoicing of a TMD request as a picto, read on its invoice, never clicked: soft red not invoiced yet (nothing to do
+ * for an erroneous one: faint), amber a draft, blue invoiced, green paid
  *
- * @param  Tmd    $object   TMD request
- * @param  bool   $canWrite The user may change them
- * @return string           HTML of the two pictos (and of the link to the invoice)
+ * @param  Tmd    $object TMD request
+ * @return string         HTML of the picto
  */
-function dolitmd_flags_html(Tmd $object, bool $canWrite): string
+function dolitmd_invoice_state_html(Tmd $object): string
 {
-    return '<span class="dolitmd-flags" data-dolitmd-state="' . ((int) $object->status) . '">' . dolitmd_flag_html($object, 'done', $canWrite) . dolitmd_flag_html($object, 'invoiced', $canWrite)
-        . dolitmd_invoice_html($object) . '</span>';
+    global $langs;
+
+    $state = array_key_exists((int) $object->invoiced, Tmd::INVOICE_LABELS) ? (int) $object->invoiced : Tmd::INVOICE_NONE;
+    $title = $langs->transnoentities(Tmd::INVOICE_LABELS[$state]);
+    if (in_array($state, Tmd::INVOICES_BILLED, true) && !empty($object->date_invoiced)) {
+        $title .= ' : ' . dol_print_date($object->date_invoiced, 'day', 'tzuserrel');
+    }
+    $title .= ' — ' . $langs->transnoentities('TmdInvoicedFollowsInvoice');
+    $icons = [Tmd::INVOICE_NONE => 'fa-file-invoice-dollar', Tmd::INVOICE_DRAFT => 'fa-file-invoice', Tmd::INVOICE_ISSUED => 'fa-file-invoice-dollar', Tmd::INVOICE_PAID => 'fa-coins', Tmd::INVOICE_LEGACY => 'fa-file-invoice-dollar'];
+    $class = 'dolitmd-flag dolitmd-flag--invoiced dolitmd-flag--readonly dolitmd-invoice--' . $state . ((int) $object->status === Tmd::STATUS_ERRONEOUS ? ' dolitmd-invoice--aside' : '');
+
+    return '<span class="' . $class . ' classfortooltip" title="' . dol_escape_htmltag($title) . '" data-id="' . ((int) $object->id) . '" data-field="invoiced" role="img" aria-label="' . dol_escape_htmltag($title) . '">'
+        . '<span class="dolitmd-flag-icon" aria-hidden="true"><i class="fas ' . $icons[$state] . '"></i></span></span>';
 }
 
 /**
- * Link to the invoice of an invoiced request (made by « Create the invoices »), for those who may read the invoices
+ * Done, subcontracted and invoiced side by side: the column « Follow-up » of the list, then the invoice of the
+ * request. Its state too, for js/modules/tmd.js (row of an erroneous request greyed, column « State » hidden or not)
+ *
+ * @param  Tmd    $object   TMD request
+ * @param  bool   $canWrite The user may change them
+ * @return string           HTML of the three pictos (and of the link to the invoice)
+ */
+function dolitmd_flags_html(Tmd $object, bool $canWrite): string
+{
+    return '<span class="dolitmd-flags" data-id="' . ((int) $object->id) . '" data-dolitmd-state="' . ((int) $object->status) . '">' . dolitmd_flag_html($object, 'done', $canWrite)
+        . dolitmd_flag_html($object, 'subcontracted', $canWrite) . dolitmd_invoice_state_html($object) . dolitmd_invoice_html($object) . '</span>';
+}
+
+/**
+ * Name of a thirdparty (the subcontractor of a request), read once per page
+ *
+ * @param  int    $socId Thirdparty
+ * @return string        Its name, empty when unknown
+ */
+function dolitmd_thirdparty_name(int $socId): string
+{
+    global $db;
+
+    static $names = [];
+    if (!array_key_exists($socId, $names)) {
+        $obj            = $db->getRow('SELECT nom FROM ' . $db->prefix() . 'societe WHERE rowid = ' . $socId);
+        $names[$socId] = is_object($obj) ? (string) $obj->nom : '';
+    }
+
+    return $names[$socId];
+}
+
+/**
+ * Link to the invoice of a request (made by « Create the invoices »: a draft first), whatever its state, for those who
+ * may read the invoices
  *
  * @param  Tmd    $object TMD request
  * @return string         HTML of the link, empty when none
@@ -135,7 +189,7 @@ function dolitmd_invoice_html(Tmd $object): string
     static $invoices = [];
 
     $invoiceId = (int) $object->fk_facture;
-    if (empty($object->invoiced) || $invoiceId <= 0 || !isModEnabled('invoice') || !$user->hasRight('facture', 'lire')) {
+    if ($invoiceId <= 0 || !isModEnabled('invoice') || !$user->hasRight('facture', 'lire')) {
         return '';
     }
     if (!array_key_exists($invoiceId, $invoices)) {
@@ -168,7 +222,7 @@ function dolitmd_due_html(Tmd $object): string
     if (!empty($object->done)) {
         return '<span class="dolitmd-due dolitmd-due--done">' . $date . '</span>';
     }
-    if (in_array((int) $object->status, Tmd::STATES_ASIDE, true)) {
+    if (in_array((int) $object->status, Tmd::STATES_ASIDE, true) || !empty($object->subcontracted)) {
         return '<span class="dolitmd-due">' . $date . '</span>';
     }
     if ($due < $today) {
@@ -184,18 +238,29 @@ function dolitmd_due_html(Tmd $object): string
 }
 
 /**
- * Mass actions of the states of the list, invoiced first
+ * Mass actions of the states of the list
  *
  * @return array<string,array{state:int,label:string,stateLabel:string,icon:string}> Code of the mass action => state
  */
 function dolitmd_mass_states(): array
 {
     return [
-        'tmdinvoiced'      => ['state' => Tmd::STATUS_INVOICED, 'label' => 'TmdMassToInvoiced', 'stateLabel' => 'TmdStatusInvoiced', 'icon' => 'fa-file-invoice-dollar'],
-        'tmddone'          => ['state' => Tmd::STATUS_DONE, 'label' => 'TmdMassToDone', 'stateLabel' => 'TmdStatusDone', 'icon' => 'fa-check-circle'],
-        'tmdsubcontracted' => ['state' => Tmd::STATUS_SUBCONTRACTED, 'label' => 'TmdMassToSubcontracted', 'stateLabel' => 'TmdStatusSubcontracted', 'icon' => 'fa-people-arrows'],
-        'tmdpending'       => ['state' => Tmd::STATUS_PENDING, 'label' => 'TmdMassToPending', 'stateLabel' => 'TmdStatusPending', 'icon' => 'fa-hourglass-half'],
-        'tmderroneous'     => ['state' => Tmd::STATUS_ERRONEOUS, 'label' => 'TmdMassToErroneous', 'stateLabel' => 'TmdStatusErroneous', 'icon' => 'fa-ban'],
+        'tmddone'      => ['state' => Tmd::STATUS_DONE, 'label' => 'TmdMassToDone', 'stateLabel' => 'TmdStatusDone', 'icon' => 'fa-check-circle'],
+        'tmdpending'   => ['state' => Tmd::STATUS_PENDING, 'label' => 'TmdMassToPending', 'stateLabel' => 'TmdStatusPending', 'icon' => 'fa-hourglass-half'],
+        'tmderroneous' => ['state' => Tmd::STATUS_ERRONEOUS, 'label' => 'TmdMassToErroneous', 'stateLabel' => 'TmdStatusErroneous', 'icon' => 'fa-ban'],
+    ];
+}
+
+/**
+ * Mass actions of the subcontracting of the list: ticked or not, whatever the state and the invoice
+ *
+ * @return array<string,array{value:int,label:string,question:string,icon:string}> Code of the mass action => tick
+ */
+function dolitmd_mass_flags(): array
+{
+    return [
+        'tmdsubcontracted'    => ['value' => 1, 'label' => 'TmdMassToSubcontracted', 'question' => 'TmdMassSubcontractedQuestion', 'icon' => 'fa-people-arrows'],
+        'tmdnotsubcontracted' => ['value' => 0, 'label' => 'TmdMassNotSubcontracted', 'question' => 'TmdMassNotSubcontractedQuestion', 'icon' => 'fa-user-check'],
     ];
 }
 
@@ -301,6 +366,43 @@ function dolitmd_state_html(Tmd $object, bool $canWrite): string
     $out .= '</select>';
 
     return $out;
+}
+
+/**
+ * Who did the request: its subcontractor when it is subcontracted (never the one who ticked it), else the user
+ *
+ * @param  Tmd    $object TMD request
+ * @param  bool   $short  The photo alone for a user, the name of the subcontractor cut (column of the list)
+ * @return string         HTML, empty when nobody
+ */
+function dolitmd_done_by_html(Tmd $object, bool $short): string
+{
+    global $db, $langs;
+
+    if (!empty($object->subcontracted)) {
+        $name  = (int) $object->fk_subcontractor > 0 ? dolitmd_thirdparty_name((int) $object->fk_subcontractor) : '';
+        $label = $name !== '' ? $name : $langs->transnoentities('TmdSubcontracted');
+        $title = $langs->transnoentities('TmdDoneBySubcontractor', $label);
+        if ((int) $object->fk_subcontractor > 0 && !$short) {
+            require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
+            $soc = new Societe($db);
+            if ($soc->fetch((int) $object->fk_subcontractor) > 0) {
+                return '<span class="dolitmd-done-by-sub"><i class="fas fa-people-arrows pictofixedwidth"></i>' . $soc->getNomUrl(1) . '</span>';
+            }
+        }
+
+        return '<span class="dolitmd-done-by-sub classfortooltip" title="' . dol_escape_htmltag($title) . '"><i class="fas fa-people-arrows"></i>'
+            . ($short ? '' : ' ' . dol_escape_htmltag($label)) . '</span>';
+    }
+    if ((int) $object->fk_user_done <= 0) {
+        return '';
+    }
+    if ($short) {
+        return dolitmd_user_photo_html((int) $object->fk_user_done);
+    }
+    $person = new User($db);
+
+    return $person->fetch((int) $object->fk_user_done) > 0 ? $person->getNomUrl(-1) : '';
 }
 
 /**
