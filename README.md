@@ -133,15 +133,17 @@ Lignes, comme les factures faites à la main, avec ce dont le client a besoin po
 (ni ticket, ni objet du mail) : une ligne par demande, la plus récente d'abord, au libellé du service :
 
 ```text
-PB0094 - N° de commande : X1675577
-N° document de transport : PB0094
-IATA - Thaïlande - Date de traitement : 21/11/2026
+N° de demande : TMD2611-0042
+Référence du document : EV00001234
+Type : ADR
+Destination : Allemagne
+Date : 21/11/2026
 Demandeur : demandeur@client.example
 ```
 
-En gras, le n° de document de transport : celui du sous-traitant (PB00xx), sinon la référence de la demande ; le n° de
-commande en gras ; le mode (catégorie), la destination et la date de traitement (« Faite le ») ; le demandeur. Une partie
-inconnue est laissée de côté. Option **Regrouper par demandeur** : une seule ligne, quantité = nombre de demandes ; sa
+Une information par ligne : en n° de demande (en gras), le n° du sous-traitant (PB00xx), sinon la référence de la
+demande ; en référence du document, le n° de commande de la demande (ID nomeref) ; le type (mode, catégorie), la
+destination, la date de traitement (« Faite le ») ; le demandeur. Une partie inconnue est laissée de côté. Option **Regrouper par demandeur** : une seule ligne, quantité = nombre de demandes ; sa
 description donne la description du service, « Détail des N DGD par demandeur », chaque demandeur (et son nombre de DGD)
 suivi de ses demandes, une ligne chacune (« PB0094 - Cde X1675577 - Thaïlande / IATA - 20/11/2026 »), puis la période facturée
 (« (Du 01/10/2026 au 31/10/2026) », du premier jour du mois de la première demande au dernier jour du mois de la
