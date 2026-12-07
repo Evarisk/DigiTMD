@@ -88,6 +88,10 @@ $hookmanager->initHooks(['tmdpublictracking']);
 // One answer for a number unknown, mistyped or of a deleted request: nothing tells them apart
 $found = $trackId !== '' && $object->fetchByTrackId($trackId) > 0;
 $error = $trackId !== '' && !$found;
+// Its invoicing read on its invoice, as it is now
+if ($found && (int) $object->fk_facture > 0 && isModEnabled('invoice') && Tmd::refreshInvoiceStates($db, (int) $object->fk_facture) > 0) {
+    $object->fetchByTrackId($trackId);
+}
 
 $ticketRef = '';
 $files     = [];
