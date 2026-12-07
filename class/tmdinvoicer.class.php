@@ -190,7 +190,7 @@ class TmdInvoicer
     }
 
     /**
-     * What the customer reads of a request on the invoice, as the invoices made by hand: « PB0094 - Cde X1675577 -
+     * A request on one line, in the line grouped per requester, as the invoices made by hand: « PB0094 - Cde X1675577 -
      * Thaïlande / IATA - 20/11/2026 ». The number of the document in bold: the one of the subcontractor (PB00xx), else
      * the reference of the request; then the order of the customer (Cde), the destination and the mode, the date of the
      * request. Nothing else of ours (ticket, subject of the mail, subcontracting as such)
@@ -202,8 +202,7 @@ class TmdInvoicer
     {
         global $langs;
 
-        $document = trim((string) $tmd->subcontractor_ref) !== '' ? trim((string) $tmd->subcontractor_ref) : (string) $tmd->ref;
-        $parts    = ['<strong>' . dol_escape_htmltag($document) . '</strong>'];
+        $parts = ['<strong>' . dol_escape_htmltag($this->transportDocument($tmd)) . '</strong>'];
         // The order of the customer: its number (nomeref ID), else the name of its document read before it was apart
         $order = trim((string) $tmd->doc_ref) !== '' ? trim((string) $tmd->doc_ref) : trim((string) $tmd->software_ref);
         if ($order !== '') {
@@ -222,9 +221,51 @@ class TmdInvoicer
     }
 
     /**
-     * Lines of the invoice, as the invoices made by hand. One per request, the most recent first: the request, then its
-     * requester. Or, grouped by requester (setup), one line for all of them, its quantity their number: the description
-     * of the service, the requests of each requester (in the order of their first one), then the period invoiced
+     * Number of the transport document of a request (the DGD): the one of the subcontractor (PB00xx), else the
+     * reference of the request
+     *
+     * @param  Tmd    $tmd Request
+     * @return string
+     */
+    public function transportDocument(Tmd $tmd): string
+    {
+        return trim((string) $tmd->subcontractor_ref) !== '' ? trim((string) $tmd->subcontractor_ref) : (string) $tmd->ref;
+    }
+
+    /**
+     * A request on a line of its own, as the model of the invoices: its document and order number, its transport
+     * document, its mode, destination and date of processing (« done on »), its requester. A part unknown is left out
+     *
+     * @param  Tmd    $tmd Request
+     * @return string      HTML, a few lines
+     */
+    public function requestBlock(Tmd $tmd): string
+    {
+        global $langs;
+
+        $document = dol_escape_htmltag($this->transportDocument($tmd));
+        $order    = trim((string) $tmd->doc_ref) !== '' ? trim((string) $tmd->doc_ref) : trim((string) $tmd->software_ref);
+        $lines    = ['<strong>' . $document . '</strong>' . ($order !== '' ? ' - ' . $langs->transnoentities('TmdInvoiceOrderNumber', '<strong>' . dol_escape_htmltag($order) . '</strong>') : '')];
+        $lines[]  = $langs->transnoentities('TmdInvoiceTransportDoc', $document);
+        $route    = array_filter([(string) Tmd::normalizeCategory($tmd->category), dol_escape_htmltag(trim((string) $tmd->destination))]);
+        $done     = $this->time($tmd->date_done);
+        if ($done > 0) {
+            $route[] = $langs->transnoentities('TmdInvoiceProcessedOn', dol_print_date($done, 'day'));
+        }
+        if (!empty($route)) {
+            $lines[] = implode(' - ', $route);
+        }
+        if (trim((string) $tmd->email_from) !== '') {
+            $lines[] = $langs->transnoentities('TmdInvoiceRequester', dol_escape_htmltag(trim((string) $tmd->email_from)));
+        }
+
+        return implode('<br>', $lines);
+    }
+
+    /**
+     * Lines of the invoice, as the model of the invoices. One per request, the most recent first (requestBlock()). Or,
+     * grouped by requester (setup), one line for all of them, its quantity their number: the description of the service,
+     * the requests of each requester (in the order of their first one, requestText()), then the period invoiced
      *
      * @param  Tmd[]        $requests Requests of the invoice
      * @param  Product|null $product  Service invoiced (its description opens the line grouped)
@@ -237,14 +278,7 @@ class TmdInvoicer
         if (!getDolGlobalInt('DOLITMD_INVOICE_GROUP_BY_REQUESTER')) {
             usort($requests, fn (Tmd $a, Tmd $b): int => [$this->time($b->date_mail), (int) $b->id] <=> [$this->time($a->date_mail), (int) $a->id]);
 
-            return array_map(function (Tmd $tmd) use ($langs): array {
-                $desc = $this->requestText($tmd);
-                if (trim((string) $tmd->email_from) !== '') {
-                    $desc .= '<br>' . $langs->transnoentities('TmdInvoiceRequester', dol_escape_htmltag(trim((string) $tmd->email_from)));
-                }
-
-                return ['desc' => $desc, 'qty' => 1, 'requests' => [$tmd]];
-            }, $requests);
+            return array_map(fn (Tmd $tmd): array => ['desc' => $this->requestBlock($tmd), 'qty' => 1, 'requests' => [$tmd]], $requests);
         }
 
         usort($requests, fn (Tmd $a, Tmd $b): int => [$this->time($a->date_mail), (int) $a->id] <=> [$this->time($b->date_mail), (int) $b->id]);
