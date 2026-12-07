@@ -214,11 +214,12 @@ class Tmd extends SaturneObject
         // The subcontracting: who did it for us, its number for the request, what it cost (the invoice of the
         // subcontractor checked against ours)
         'fk_subcontractor'   => ['type' => 'integer:Societe:societe/class/societe.class.php:1:((fournisseur:=:1) AND (status:=:1))', 'label' => 'TmdSubcontractor', 'picto' => 'company', 'enabled' => 'isModEnabled("societe")', 'position' => 92, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150', 'help' => 'TmdSubcontractorHelp'],
-        'subcontractor_ref'  => ['type' => 'varchar(64)', 'label' => 'TmdSubcontractorRef', 'enabled' => 1, 'position' => 93, 'notnull' => 0, 'visible' => -1, 'searchall' => 1, 'css' => 'minwidth200', 'csslist' => 'nowraponall'],
+        'subcontractor_ref'  => ['type' => 'varchar(64)', 'label' => 'TmdSubcontractorRef', 'enabled' => 1, 'position' => 93, 'notnull' => 0, 'visible' => -1, 'searchall' => 1, 'css' => 'minwidth200', 'csslist' => 'nowraponall', 'help' => 'TmdSubcontractorRefHelp'],
         'subcontractor_cost' => ['type' => 'price',       'label' => 'TmdSubcontractorCost', 'enabled' => 1, 'position' => 94, 'notnull' => 0, 'visible' => -1, 'isameasure' => 1, 'css' => 'maxwidth100', 'csslist' => 'right nowraponall'],
         'software_ref'     => ['type' => 'varchar(128)', 'label' => 'TmdSoftwareRef',   'enabled' => 1, 'position' => 75,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth200', 'csslist' => 'minwidth100', 'help' => 'TmdSoftwareRefHelp'],
-        // What the customer reads to find its request again (on the invoice): the number of the document (nomeref ID, read
-        // from the name of the document or from the subject), its purchase order, its destination (the mode: category)
+        // What the customer reads to find its request again (on the invoice): its order number (doc_ref: the nomeref ID,
+        // read from the name of the document or from the subject, « Cde » on the invoice), its purchase order (customer
+        // reference of the invoice), its destination (the mode: category)
         'doc_ref'          => ['type' => 'varchar(32)',  'label' => 'TmdDocRef',        'enabled' => 1, 'position' => 76,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth150', 'csslist' => 'nowraponall', 'help' => 'TmdDocRefHelp'],
         'order_ref'        => ['type' => 'varchar(64)',  'label' => 'TmdOrderRef',      'enabled' => 1, 'position' => 77,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth150', 'csslist' => 'nowraponall', 'help' => 'TmdOrderRefHelp'],
         'destination'      => ['type' => 'varchar(128)', 'label' => 'TmdDestination',   'enabled' => 1, 'position' => 78,  'notnull' => 0, 'visible' => 1, 'searchall' => 1, 'css' => 'minwidth200', 'csslist' => 'tdoverflowmax150', 'help' => 'TmdDestinationHelp'],
@@ -405,12 +406,12 @@ class Tmd extends SaturneObject
     public $subcontractor_cost;
 
     /**
-     * @var string|null Number of the document (nomeref ID)
+     * @var string|null Order number of the customer (nomeref ID, « Cde » on the invoice)
      */
     public $doc_ref;
 
     /**
-     * @var string|null Purchase order of the customer
+     * @var string|null Purchase order of the customer (customer reference of the invoice)
      */
     public $order_ref;
 
