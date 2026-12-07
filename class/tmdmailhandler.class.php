@@ -236,6 +236,10 @@ class TmdMailHandler
 
         $messageId           = trim((string) ($row->message_id ?? ''));
         [$socId, $contactId] = $this->findSender($sender);
+        // Address unknown: the thirdparty of its previous requests, else the only one of its company domain
+        if ($socId <= 0) {
+            $socId = $this->guessThirdparty($sender);
+        }
 
         $this->db->begin();
 
@@ -903,6 +907,11 @@ class TmdMailHandler
 
         $filled       = (new Tmd($this->db))->fillMissingSoftwareRefs($user);
         (new Tmd($this->db))->fillMissingCategories();
+        (new Tmd($this->db))->fillMissingDocRefs();
+        // The invoicing of the requests read on their invoices (an invoice changed without trigger)
+        if (isModEnabled('invoice')) {
+            Tmd::refreshInvoiceStates($this->db);
+        }
         $this->output = '';
         $mailbox      = self::configuredMailbox($this->db);
         if ($mailbox === null) {
@@ -997,6 +1006,39 @@ class TmdMailHandler
         }
 
         return [$socId, $contactId];
+    }
+
+    /**
+     * Thirdparty of a sender no thirdparty nor contact has the address of: the one of its previous requests (linked by
+     * hand since), else the only thirdparty whose address or contacts are of its company domain (never a mail
+     * provider: gmail...). Several thirdparties of the domain (the sites of one customer): none, chosen by hand
+     *
+     * @param  string $email Address of the sender
+     * @return int           Thirdparty, 0 when none
+     */
+    public function guessThirdparty(string $email): int
+    {
+        $email = strtolower(trim($email));
+        if ($email === '' || !isValidEmail($email) || !isModEnabled('societe')) {
+            return 0;
+        }
+        $p        = $this->db->prefix();
+        $previous = $this->db->getRow('SELECT fk_soc FROM ' . $p . "dolitmd_tmd WHERE entity IN (" . getEntity('tmd') . ") AND LOWER(email_from) = '" . $this->db->escape($email) . "'"
+            . ' AND fk_soc > 0 AND status >= 0 ORDER BY rowid DESC');
+        if (is_object($previous)) {
+            return (int) $previous->fk_soc;
+        }
+
+        require_once __DIR__ . '/../lib/dolitmd.lib.php';
+        $domain = substr((string) strrchr($email, '@'), 1);
+        if ($domain === '' || dolitmd_company_domain_label($email) === '') {
+            return 0;
+        }
+        $like = "LIKE '%@" . $this->db->escape($this->db->escapeforlike($domain)) . "'";
+        $rows = $this->db->getRows('SELECT DISTINCT s.rowid FROM ' . $p . 'societe AS s LEFT JOIN ' . $p . 'socpeople AS c ON c.fk_soc = s.rowid AND c.statut = 1'
+            . ' WHERE s.entity IN (' . getEntity('societe') . ') AND s.status = 1 AND (LOWER(s.email) ' . $like . ' OR LOWER(c.email) ' . $like . ') LIMIT 2');
+
+        return is_array($rows) && count($rows) === 1 ? (int) $rows[0]->rowid : 0;
     }
 
     /**
