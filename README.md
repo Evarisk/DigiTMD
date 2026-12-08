@@ -134,17 +134,15 @@ Lignes, comme les factures faites à la main, avec ce dont le client a besoin po
 
 ```text
 N° de demande : TMD2611-0042
-Référence du document : EV00001234
-Type : ADR
-Destination : Allemagne
-Date : 21/11/2026
+Document : PB8 ADR ALLEMAGNE X1234567
+Date : 07/12/2026
 Demandeur : demandeur@client.example
 ```
 
-Une information par ligne : en n° de demande (en gras), le n° du sous-traitant (PB00xx), sinon la référence de la
-demande ; en référence du document, le n° de commande de la demande (ID nomeref) ; le type (mode, catégorie), la
-destination, la date de traitement (« Faite le » : remplie quand Fait est coché, modifiable sur la fiche quand la DGD est
-partie un autre jour) ; le demandeur. Une partie inconnue est laissée de côté. Option **Regrouper par demandeur** : une seule ligne, quantité = nombre de demandes ; sa
+Une information par ligne, avec son libellé : en n° de demande (en gras), le n° du sous-traitant (PB00xx), sinon la
+référence de la demande ; en document, son nom dans nomeref (sinon le type, la destination et le n° du document) ; la date
+de traitement (« Faite le » : remplie quand Fait est coché, modifiable sur la fiche quand la DGD est partie un autre
+jour) ; le demandeur. Une partie inconnue est laissée de côté. Option **Regrouper par demandeur** : une seule ligne, quantité = nombre de demandes ; sa
 description donne la description du service, « Détail des N DGD par demandeur », chaque demandeur (et son nombre de DGD)
 suivi de ses demandes, une ligne chacune (« PB0094 - Cde X1675577 - Thaïlande / IATA - 20/11/2026 »), puis la période facturée
 (« (Du 01/10/2026 au 31/10/2026) », du premier jour du mois de la première demande au dernier jour du mois de la
