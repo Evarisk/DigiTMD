@@ -241,13 +241,25 @@ cours (le mois par défaut), comparée à la période précédente au même avan
 compte plus que ses demandes (qui l'a faite, sinon à qui son ticket est attribué ; jamais une sous-traitée), et chaque
 lien vers la liste la garde.
 
-- **Chiffres clés** (chaque tuile ouvre la liste derrière son chiffre) : demandes reçues (date du mail, dont en
-  sous-traitance, erronées à part), demandes traitées (passées à Fait, délai moyen et médian du mail à Fait), part
-  traitée au plus tard le jour de l'échéance (et les demandes en retard aujourd'hui), à facturer aujourd'hui.
-- **Demandes reçues sur 12 mois**, à côté des mêmes mois un an plus tôt (détail au survol et en tableau).
-- **État** et **catégories** des demandes reçues sur la période, **délais de traitement** par tranches de jours.
-- **En retard aujourd'hui**, **clients les plus demandeurs** (reçues, traitées, délai moyen, à facturer),
+- **Chiffres clés** (chaque tuile ouvre la liste derrière son chiffre), sur deux rangées. Le traitement : demandes
+  reçues (date du mail, dont en sous-traitance, erronées à part), demandes traitées (passées à Fait, délai moyen et
+  médian du mail à Fait), part traitée au plus tard le jour de l'échéance (et les demandes en retard aujourd'hui).
+  L'argent, en HT : **chiffre d'affaires** de la période (factures validées, à la date de la facture, comparé à la
+  période précédente ; dont payé), **à facturer** aujourd'hui (montant, nombre de demandes, dont en brouillon),
+  **sous-traitance** (coût des demandes sous-traitées reçues sur la période).
+- **Demandes reçues sur 12 mois**, à côté des mêmes mois un an plus tôt (détail au survol et en tableau), et leur
+  **état** sur la période.
+- **Chiffre d'affaires HT sur 12 mois** (date de la facture), à côté des mêmes mois un an plus tôt, et les **montants
+  des demandes reçues** sur la période : à facturer, facturées, payées, coût de la sous-traitance, leur valeur et la
+  marge après sous-traitance.
+- **Catégories** des demandes reçues sur la période, **délais de traitement** par tranches de jours.
+- **En retard aujourd'hui**, **clients les plus demandeurs** (reçues, traitées, délai moyen, à facturer, montant HT),
   **dernières demandes traitées** (qui, quand).
+
+Les montants sont ceux des compteurs au-dessus de la liste pour la même période et la même personne : une demande sur
+une facture pèse sa part de la facture (le total HT partagé entre ses demandes), une demande faite sans facture (ou
+dont la facture a été abandonnée) le prix du service de la configuration pour son tiers, une demande sous-traitée le
+coût de sa sous-traitance saisi sur la demande.
 
 Les demandes erronées sont comptées à part, jamais dans les autres chiffres ; les demandes supprimées (et donc
 fusionnées) ne comptent jamais.

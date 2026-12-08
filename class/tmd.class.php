@@ -1982,7 +1982,9 @@ class Tmd extends SaturneObject
             . ' SUM(CASE WHEN t.subcontracted = 1 THEN 1 ELSE 0 END) AS nb_subcontracted,'
             . ' SUM(CASE WHEN t.subcontracted = 1 THEN COALESCE(t.subcontractor_cost, 0) ELSE 0 END) AS amount_subcontracted,'
             . ' SUM(CASE WHEN ' . $toInvoice . ' THEN 1 ELSE 0 END) AS nb_to_invoice,'
-            . ' SUM(CASE WHEN ' . $toInvoice . ' THEN ' . $share . ' ELSE 0 END) AS amount_to_invoice,'
+            // A request on no invoice weighs the price of the service (uninvoicedAmount()), even when its invoice was
+            // abandoned: only a draft weighs its share
+            . ' SUM(CASE WHEN ' . $toInvoice . ' AND t.invoiced = ' . self::INVOICE_DRAFT . ' THEN ' . $share . ' ELSE 0 END) AS amount_to_invoice,'
             . ' SUM(CASE WHEN t.invoiced = ' . self::INVOICE_DRAFT . ' THEN 1 ELSE 0 END) AS nb_draft,'
             . ' SUM(CASE WHEN t.invoiced = ' . self::INVOICE_DRAFT . ' THEN ' . $share . ' ELSE 0 END) AS amount_draft,'
             . ' SUM(CASE WHEN ' . $invoiced . ' THEN 1 ELSE 0 END) AS nb_invoiced,'
@@ -2017,35 +2019,60 @@ class Tmd extends SaturneObject
      */
     protected function uninvoicedAmount(string $where): float
     {
+        if (getDolGlobalInt('DOLITMD_INVOICE_PRODUCT') <= 0) {
+            return 0.0;
+        }
+        $rows = $this->db->getRows('SELECT t.fk_soc, COUNT(t.rowid) AS nb FROM ' . $this->db->prefix() . $this->table_element . ' AS t' . $where
+            . ' AND t.status = ' . self::STATUS_DONE . ' AND t.invoiced = ' . self::INVOICE_NONE . ' GROUP BY t.fk_soc LIMIT 1000');
+        $amount = 0.0;
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $amount += $this->servicePrice((int) $row->fk_soc) * (int) $row->nb;
+        }
+
+        return $amount;
+    }
+
+    /**
+     * Price excluding tax of the service of the setup for a thirdparty, as « Create the invoices » takes it (its base
+     * price without thirdparty), read once per thirdparty
+     *
+     * @param  int   $socId Id of the thirdparty, 0 for none
+     * @return float        0 without service in the setup
+     */
+    public function servicePrice(int $socId): float
+    {
         global $mysoc;
+
+        static $products = [];
+        static $prices   = [];
 
         $productId = getDolGlobalInt('DOLITMD_INVOICE_PRODUCT');
         if ($productId <= 0) {
             return 0.0;
         }
-        $rows = $this->db->getRows('SELECT t.fk_soc, COUNT(t.rowid) AS nb FROM ' . $this->db->prefix() . $this->table_element . ' AS t' . $where
-            . ' AND t.status = ' . self::STATUS_DONE . ' AND t.invoiced = ' . self::INVOICE_NONE . ' GROUP BY t.fk_soc LIMIT 1000');
-        if (empty($rows)) {
+        if (isset($prices[$productId][$socId])) {
+            return $prices[$productId][$socId];
+        }
+        if (!array_key_exists($productId, $products)) {
+            require_once DOL_DOCUMENT_ROOT . '/product/class/product.class.php';
+            $product              = new Product($this->db);
+            $products[$productId] = $product->fetch($productId) > 0 ? $product : null;
+        }
+        $product = $products[$productId];
+        if ($product === null) {
             return 0.0;
         }
 
-        require_once DOL_DOCUMENT_ROOT . '/product/class/product.class.php';
-        require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
-        $product = new Product($this->db);
-        if ($product->fetch($productId) <= 0) {
-            return 0.0;
-        }
-        $amount = 0.0;
-        foreach ($rows as $row) {
-            $price      = (float) $product->price;
+        $price = (float) $product->price;
+        if ($socId > 0) {
+            require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
             $thirdparty = new Societe($this->db);
-            if ((int) $row->fk_soc > 0 && $thirdparty->fetch((int) $row->fk_soc) > 0) {
+            if ($thirdparty->fetch($socId) > 0) {
                 $price = (float) ($product->getSellPrice($mysoc, $thirdparty)['pu_ht'] ?? $price);
             }
-            $amount += $price * (int) $row->nb;
         }
 
-        return $amount;
+        return $prices[$productId][$socId] = $price;
     }
 
     /**

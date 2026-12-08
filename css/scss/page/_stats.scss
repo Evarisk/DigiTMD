@@ -12,10 +12,12 @@ $stats-previous:  #c7ccd4;
 $stats-alert:     #c0392b;
 $stats-up:        #2e9e6b;
 $stats-tones: (
-  received: #e67e22,
-  done:     #1baf7a,
-  delay:    #2a78d6,
-  invoice:  #6250d6
+  received:      #e67e22,
+  done:          #1baf7a,
+  delay:         #2a78d6,
+  revenue:       #0f9488,
+  invoice:       #6250d6,
+  subcontracted: #8e44ad
 );
 // The bars of the cards: a colour per state (as their badges), per category, one for the processing times
 $stats-fills: (
@@ -56,12 +58,23 @@ $stats-fills: (
   gap: 10px;
 }
 
+// The dates every figure is read over: large and dark, read first
 .dolitmd-stats__range {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: $stats-muted;
+  gap: 10px;
+  padding: 7px 14px;
+  border: 1px solid $stats-line;
+  border-radius: 8px;
+  background: $stats-surface;
+  font-size: 16px;
+  font-weight: 600;
+  color: $stats-ink;
+
+  i {
+    font-size: 17px;
+    color: $stats-data;
+  }
 }
 
 .dolitmd-stats-segmented {
@@ -92,17 +105,15 @@ $stats-fills: (
   }
 }
 
-/* Key figures: one tile per question, the whole tile opens the list behind the figure */
+/* Key figures: one tile per question, the whole tile opens the list behind the figure. Three a row: the processing,
+   then the money */
 .dolitmd-stats__kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 
-  @media (max-width: 1200px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   @media (max-width: 600px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 }
@@ -168,6 +179,14 @@ $stats-fills: (
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  // « HT » after an amount: smaller, the figure stays the first thing read
+  .dolitmd-stats-kpi__unit {
+    margin-left: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: $stats-muted;
   }
 
   .dolitmd-stats-kpi__trend {
@@ -236,7 +255,8 @@ $stats-fills: (
   }
 }
 
-/* Cards: twelve columns, the chart and the states side by side, then three cards, then two */
+/* Cards: twelve columns, each chart and its card side by side (requests and states, turnover and amounts), then three
+   cards, then two */
 .dolitmd-stats__grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -267,10 +287,21 @@ $stats-fills: (
     grid-column: span 6;
   }
 
+  // The customers and their figures, the last requests done beside them
+  &.dolitmd-stats-card--large {
+    grid-column: span 7;
+  }
+
+  &.dolitmd-stats-card--small {
+    grid-column: span 5;
+  }
+
   @media (max-width: 1200px) {
     &.dolitmd-stats-card--wide,
     &.dolitmd-stats-card--narrow,
-    &.dolitmd-stats-card--half {
+    &.dolitmd-stats-card--half,
+    &.dolitmd-stats-card--large,
+    &.dolitmd-stats-card--small {
       grid-column: span 12;
     }
 
@@ -359,6 +390,27 @@ $stats-fills: (
       font-weight: 600;
       color: $stats-alert;
     }
+
+    // Figures on the right of their label: the value and the margin of the card of the amounts
+    &.dolitmd-stats-card__footer--figures {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+
+    .dolitmd-stats-card__line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+
+      strong {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: $stats-ink;
+      }
+    }
   }
 }
 
@@ -407,7 +459,8 @@ $stats-fills: (
 .dolitmd-stats-chart {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  // Room for an amount on the axis (« 10 000 »)
+  grid-template-columns: 56px minmax(0, 1fr);
   grid-template-rows: minmax(220px, 1fr) auto;
   row-gap: 6px;
 
@@ -581,6 +634,14 @@ $stats-fills: (
       text-align: center;
       color: $stats-muted;
     }
+  }
+
+  // Number of requests behind an amount, next to its label
+  .dolitmd-stats-bars__count {
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    color: $stats-muted;
   }
 
   .dolitmd-stats-bars__value {
@@ -780,10 +841,18 @@ $stats-fills: (
     width: 84px;
   }
 
+  .dolitmd-stats-table__amount {
+    width: 92px;
+  }
+
   // On a phone the customer keeps the room, the mean time is on the tile « Requests done »
   @media (max-width: 600px) {
     .dolitmd-stats-table__nb {
       width: 52px;
+    }
+
+    .dolitmd-stats-table__amount {
+      width: 76px;
     }
 
     .dolitmd-stats-table__time {

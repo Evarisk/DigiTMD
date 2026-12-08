@@ -17,7 +17,7 @@
 /**
  * \file    js/modules/stats.js
  * \ingroup dolitmd
- * \brief   Statistics of the TMD requests: tooltip of the chart of the requests received over twelve months
+ * \brief   Statistics of the TMD requests: tooltip of the charts over twelve months (requests received, turnover)
  */
 
 'use strict';
@@ -49,7 +49,7 @@ window.dolitmd.stats.event = function() {
 };
 
 /**
- * Requests received in the hovered month, next to the same month one year earlier
+ * Figure of the hovered month (requests received, turnover), next to the same month one year earlier
  *
  * @returns {void}
  */

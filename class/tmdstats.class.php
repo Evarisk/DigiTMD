@@ -22,6 +22,7 @@
  */
 
 require_once __DIR__ . '/tmd.class.php';
+require_once __DIR__ . '/../lib/dolitmd.lib.php';
 
 /**
  * Class for TmdStats
@@ -32,6 +33,9 @@ require_once __DIR__ . '/tmd.class.php';
  * - today (late, to invoice): the requests as they are now, whatever the period.
  * Never a deleted request (a merged one is deleted); an erroneous request (a mail that is no request) is only counted
  * as such.
+ * The amounts excluding tax are those of the counters above the list (Tmd::bannerFigures()): a request on an invoice
+ * weighs its share of it, a request done on no invoice yet the price of the service of the setup for its thirdparty, a
+ * request subcontracted the cost of its subcontracting.
  */
 class TmdStats
 {
@@ -89,6 +93,11 @@ class TmdStats
     protected array $requests = [];
 
     /**
+     * @var Tmd Request, for the SQL of the person and the price of the service
+     */
+    protected Tmd $tmd;
+
+    /**
      * Constructor
      *
      * @param DoliDB $db Database handler
@@ -97,6 +106,7 @@ class TmdStats
     {
         $this->db  = $db;
         $this->now = dol_now();
+        $this->tmd = new Tmd($db);
     }
 
     /**
@@ -118,8 +128,11 @@ class TmdStats
             'periodStart' => $this->periodStart,
             'periodEnd'   => $this->periodEnd,
             'kpis'        => $this->getKpis(),
+            'money'       => $this->getMoneyKpis(),
             'chart'       => $this->getChart(),
             'states'      => $this->getStates(),
+            'revenue'     => $this->getRevenueChart(),
+            'amounts'     => $this->getAmounts(),
             'categories'  => $this->getCategories(),
             'delays'      => $this->getDelays(),
             'late'        => $this->getLate(),
@@ -167,11 +180,15 @@ class TmdStats
      */
     protected function loadRequests(): void
     {
-        $sql = 'SELECT t.rowid, t.ref, t.label, t.category, t.status, t.done, t.subcontracted, t.invoiced, t.fk_soc, s.nom AS soc_name,'
-            . ' t.fk_user_done, t.date_mail, t.date_creation, t.date_due, t.date_done, t.date_invoiced'
-            . ' FROM ' . $this->db->prefix() . 'dolitmd_tmd AS t'
-            . ' LEFT JOIN ' . $this->db->prefix() . 'societe AS s ON s.rowid = t.fk_soc'
-            . ' WHERE t.entity IN (' . getEntity('tmd') . ') AND t.status >= 0' . (new Tmd($this->db))->personSql($this->person)
+        $prefix = $this->db->prefix();
+        $sql    = 'SELECT t.rowid, t.ref, t.label, t.category, t.status, t.done, t.subcontracted, t.subcontractor_cost, t.invoiced, t.fk_soc, s.nom AS soc_name,'
+            . ' t.fk_user_done, t.date_mail, t.date_creation, t.date_due, t.date_done, t.date_invoiced, f.total_ht AS invoice_total, n.nb AS invoice_requests'
+            . ' FROM ' . $prefix . 'dolitmd_tmd AS t'
+            . ' LEFT JOIN ' . $prefix . 'societe AS s ON s.rowid = t.fk_soc'
+            . ' LEFT JOIN ' . $prefix . 'facture AS f ON f.rowid = t.fk_facture'
+            // Requests of each invoice, whatever their state: the invoice is shared among all of them (Tmd::bannerFigures())
+            . ' LEFT JOIN (SELECT fk_facture, COUNT(rowid) AS nb FROM ' . $prefix . 'dolitmd_tmd WHERE fk_facture > 0 GROUP BY fk_facture) AS n ON n.fk_facture = t.fk_facture'
+            . ' WHERE t.entity IN (' . getEntity('tmd') . ') AND t.status >= 0' . $this->tmd->personSql($this->person)
             . ' ORDER BY t.rowid';
         $resql = $this->db->query($sql);
         if (!$resql) {
@@ -187,6 +204,9 @@ class TmdStats
             $obj->status        = (int) $obj->status;
             $obj->invoiced      = (int) $obj->invoiced;
             $obj->category      = Tmd::normalizeCategory($obj->category) ?? '';
+            // Share of its invoice (0 without one), cost of its subcontracting (0 when none is typed)
+            $obj->share         = $obj->invoice_total !== null && (int) $obj->invoice_requests > 0 ? (float) $obj->invoice_total / (int) $obj->invoice_requests : 0.0;
+            $obj->cost          = !empty($obj->subcontracted) ? (float) $obj->subcontractor_cost : 0.0;
             $this->requests[(int) $obj->rowid] = $obj;
         }
         $this->db->free($resql);
@@ -261,6 +281,69 @@ class TmdStats
     }
 
     /**
+     * Invoiced: its invoice issued or paid, or ticked by hand before (legacy)
+     *
+     * @param  object $request Row of loadRequests()
+     * @return bool
+     */
+    protected function isBilled(object $request): bool
+    {
+        return in_array($request->invoiced, Tmd::INVOICES_BILLED, true);
+    }
+
+    /**
+     * Query of the list showing the requests invoiced (issued, paid, legacy)
+     *
+     * @return string
+     */
+    protected function billedQuery(): string
+    {
+        return implode('', array_map(static fn (int $state): string => '&search_invoiced[]=' . $state, Tmd::INVOICES_BILLED));
+    }
+
+    /**
+     * Amount excluding tax a request to invoice will be invoiced: the share of its draft, else the price of the service
+     * for its thirdparty (its invoice abandoned too, as « Create the invoices » would invoice it again)
+     *
+     * @param  object $request Row of loadRequests()
+     * @return float           0 when it is not to invoice
+     */
+    protected function toInvoiceAmount(object $request): float
+    {
+        if (!$this->isToInvoice($request)) {
+            return 0.0;
+        }
+
+        return $request->invoiced === Tmd::INVOICE_DRAFT ? $request->share : $this->tmd->servicePrice((int) $request->fk_soc);
+    }
+
+    /**
+     * An amount rounded to the unit, with its currency: « 1 250 € »
+     *
+     * @param  float  $amount Amount
+     * @return string
+     */
+    public static function money(float $amount): string
+    {
+        global $conf, $langs;
+
+        // + 0.0: never « -0 € »
+        return price(round($amount) + 0.0, 0, $langs, 1, 0, 0, $conf->currency);
+    }
+
+    /**
+     * Parameters of the list for the requests received over the period chosen, as its menu « Period » would give
+     *
+     * @return string
+     */
+    protected function periodQuery(): string
+    {
+        $day = static fn (int $date): array => [(int) dol_print_date($date, '%Y'), (int) dol_print_date($date, '%m'), (int) dol_print_date($date, '%d')];
+
+        return dolitmd_date_range_params('date_mail', $day($this->periodStart), $day($this->periodEnd));
+    }
+
+    /**
      * Processing time of a request done: from its mail to « done », 0 when it cannot be read
      *
      * @param  object $request Row of loadRequests()
@@ -292,14 +375,14 @@ class TmdStats
     /**
      * Change of a figure against the period before, as a coloured badge
      *
-     * @param  int    $value    Figure of the period
-     * @param  int    $previous Figure of the period before
+     * @param  float  $value    Figure of the period, a number of requests or an amount
+     * @param  float  $previous Figure of the period before
      * @param  string $title    Tooltip of the badge
      * @return string           HTML, empty when there is nothing to compare with
      */
-    protected function evolution(int $value, int $previous, string $title): string
+    protected function evolution(float $value, float $previous, string $title): string
     {
-        if ($previous === 0) {
+        if ($previous <= 0) {
             return '';
         }
         $change = (int) round(($value - $previous) / $previous * 100);
@@ -334,7 +417,19 @@ class TmdStats
     }
 
     /**
-     * The four key figures: received, done, in time, to invoice
+     * Text of the comparison with the period before
+     *
+     * @return string
+     */
+    protected function comparedWith(): string
+    {
+        global $langs;
+
+        return $langs->transnoentities('TmdStatsComparedWith', dol_print_date($this->comparisonStart, 'day'), dol_print_date($this->comparisonEnd, 'day'));
+    }
+
+    /**
+     * The three key figures of the processing: received, done, in time
      *
      * @return array<int,array{tone:string,icon:string,title:string,value:string,evolution:string,detail:string,alert:string,url:string}>
      */
@@ -342,7 +437,7 @@ class TmdStats
     {
         global $langs;
 
-        $count = ['received' => 0, 'previousReceived' => 0, 'subcontracted' => 0, 'erroneous' => 0, 'done' => 0, 'previousDone' => 0, 'invoiced' => 0, 'toInvoice' => 0, 'late' => 0, 'withDue' => 0, 'inTime' => 0];
+        $count = ['received' => 0, 'previousReceived' => 0, 'subcontracted' => 0, 'erroneous' => 0, 'done' => 0, 'previousDone' => 0, 'late' => 0, 'withDue' => 0, 'inTime' => 0];
         $times = [];
         foreach ($this->requests as $request) {
             $count['late'] += $this->isLate($request) ? 1 : 0;
@@ -355,9 +450,6 @@ class TmdStats
                 $count['subcontracted'] += !empty($request->subcontracted) ? 1 : 0;
             }
             $count['previousReceived'] += $this->between($request->received, $this->comparisonStart, $this->comparisonEnd) ? 1 : 0;
-            $count['toInvoice']        += $this->isToInvoice($request) ? 1 : 0;
-            // Invoiced over the period: the date of the invoice, once issued
-            $count['invoiced']         += in_array($request->invoiced, Tmd::INVOICES_BILLED, true) && $this->inPeriod($request->date_invoiced) ? 1 : 0;
             if (empty($request->done)) {
                 continue;
             }
@@ -380,7 +472,7 @@ class TmdStats
         sort($times);
         $nbTimes = count($times);
         $median  = $nbTimes > 0 ? ($nbTimes % 2 ? $times[intdiv($nbTimes, 2)] : ($times[$nbTimes / 2 - 1] + $times[$nbTimes / 2]) / 2) : 0;
-        $compare = $langs->transnoentities('TmdStatsComparedWith', dol_print_date($this->comparisonStart, 'day'), dol_print_date($this->comparisonEnd, 'day'));
+        $compare = $this->comparedWith();
 
         $receivedDetail = [$langs->transnoentities('TmdStatsSubcontractedNb', $count['subcontracted'])];
         if ($count['erroneous'] > 0) {
@@ -418,15 +510,80 @@ class TmdStats
                 'alert'     => $count['late'] > 0 ? $langs->transnoentities('TmdStatsLateNb', $count['late']) : '',
                 'url'       => $count['late'] > 0 ? $this->listUrl($this->lateQuery()) : $this->listUrl(),
             ],
+        ];
+    }
+
+    /**
+     * The three key figures of the money, excluding tax: invoiced over the period (the date of the invoice), to invoice
+     * today, cost of the subcontracting of the requests received over the period
+     *
+     * @return array<int,array{tone:string,icon:string,title:string,value:string,evolution:string,detail:string,alert:string,help:string,url:string}>
+     */
+    protected function getMoneyKpis(): array
+    {
+        global $langs;
+
+        $sum = ['revenue' => 0.0, 'previousRevenue' => 0.0, 'paid' => 0.0, 'billed' => 0, 'toInvoice' => 0.0, 'nbToInvoice' => 0, 'drafts' => 0, 'cost' => 0.0, 'subcontracted' => 0];
+        foreach ($this->requests as $request) {
+            if (!$this->isRequest($request)) {
+                continue;
+            }
+            if ($this->isToInvoice($request)) {
+                $sum['nbToInvoice']++;
+                $sum['drafts']    += $request->invoiced === Tmd::INVOICE_DRAFT ? 1 : 0;
+                $sum['toInvoice'] += $this->toInvoiceAmount($request);
+            }
+            if (!empty($request->subcontracted) && $this->inPeriod($request->received)) {
+                $sum['subcontracted']++;
+                $sum['cost'] += $request->cost;
+            }
+            if (!$this->isBilled($request)) {
+                continue;
+            }
+            // Invoiced over the period: the date of the invoice, once issued
+            $sum['previousRevenue'] += $this->between($request->date_invoiced, $this->comparisonStart, $this->comparisonEnd) ? $request->share : 0.0;
+            if ($this->inPeriod($request->date_invoiced)) {
+                $sum['billed']++;
+                $sum['revenue'] += $request->share;
+                $sum['paid']    += $request->invoiced === Tmd::INVOICE_PAID ? $request->share : 0.0;
+            }
+        }
+
+        $unit = '<span class="dolitmd-stats-kpi__unit">' . $langs->trans('TmdStatsExclTax') . '</span>';
+
+        return [
+            [
+                'tone'      => 'revenue',
+                'icon'      => 'fas fa-euro-sign',
+                'title'     => $langs->transnoentities('TmdStatsRevenue'),
+                'value'     => dol_escape_htmltag(self::money($sum['revenue'])) . $unit,
+                'evolution' => $this->evolution($sum['revenue'], $sum['previousRevenue'], $this->comparedWith()),
+                'detail'    => $langs->transnoentities('TmdStatsRevenueDetail', $sum['billed'], self::money($sum['paid'])),
+                'alert'     => '',
+                'help'      => $langs->transnoentities('TmdStatsRevenueHelp'),
+                'url'       => $this->listUrl($this->billedQuery()),
+            ],
             [
                 'tone'      => 'invoice',
                 'icon'      => 'fas fa-file-invoice-dollar',
                 'title'     => $langs->transnoentities('TmdStatsToInvoice'),
-                'value'     => (string) $count['toInvoice'],
+                'value'     => dol_escape_htmltag(self::money($sum['toInvoice'])) . $unit,
                 'evolution' => '',
-                'detail'    => $langs->transnoentities('TmdStatsInvoicedNb', $count['invoiced']),
+                'detail'    => $langs->transnoentities('TmdStatsToInvoiceDetail', $sum['nbToInvoice'], $sum['drafts']),
                 'alert'     => '',
+                'help'      => $langs->transnoentities('TmdToInvoiceAmountHelp'),
                 'url'       => $this->listUrl($this->toInvoiceQuery()),
+            ],
+            [
+                'tone'      => 'subcontracted',
+                'icon'      => 'fas fa-people-arrows',
+                'title'     => $langs->transnoentities('TmdStatsSubcontracting'),
+                'value'     => dol_escape_htmltag(self::money($sum['cost'])) . $unit,
+                'evolution' => '',
+                'detail'    => $langs->transnoentities('TmdStatsSubcontractingDetail', $sum['subcontracted']),
+                'alert'     => '',
+                'help'      => $langs->transnoentities('TmdSubcontractedAmountHelp'),
+                'url'       => $this->listUrl('&search_subcontracted=1' . $this->periodQuery()),
             ],
         ];
     }
@@ -434,18 +591,47 @@ class TmdStats
     /**
      * Requests received each of the last twelve months, next to the same month one year earlier (whatever the period)
      *
-     * @return array{months:array,scale:int,ticks:int[],total:int,evolution:string}
+     * @return array{months:array,scale:float,ticks:array,total:float,totalLabel:string,evolution:string}
      */
     protected function getChart(): array
+    {
+        return $this->monthly(function (object $request): ?array {
+            return $this->isRequest($request) ? [$request->received, 1] : null;
+        }, static fn (float $value): string => (string) (int) $value, 'TmdStatsChartCompared');
+    }
+
+    /**
+     * Amount excluding tax invoiced each of the last twelve months (the date of the invoice), next to the same month one
+     * year earlier (whatever the period)
+     *
+     * @return array{months:array,scale:float,ticks:array,total:float,totalLabel:string,evolution:string}
+     */
+    protected function getRevenueChart(): array
+    {
+        return $this->monthly(function (object $request): ?array {
+            return $this->isRequest($request) && $this->isBilled($request) ? [$request->date_invoiced, $request->share] : null;
+        }, [self::class, 'money'], 'TmdStatsChartCompared');
+    }
+
+    /**
+     * Figure of each of the last twelve months, next to the same month one year earlier
+     *
+     * @param  callable $figureOf Request => [its date, what it weighs], null when it does not count
+     * @param  callable $format   Figure => its text
+     * @param  string   $compared Translation key of the tooltip of the change of the total
+     * @return array{months:array,scale:float,ticks:array,total:float,totalLabel:string,evolution:string}
+     */
+    protected function monthly(callable $figureOf, callable $format, string $compared): array
     {
         global $langs;
 
         $first  = dol_get_first_day((int) dol_print_date($this->now, '%Y'), (int) dol_print_date($this->now, '%m'));
-        $counts = [];
+        $sums   = [];
         foreach ($this->requests as $request) {
-            if ($this->isRequest($request) && $request->received > 0) {
-                $month          = dol_print_date($request->received, '%Y-%m');
-                $counts[$month] = ($counts[$month] ?? 0) + 1;
+            $figure = $figureOf($request);
+            if ($figure !== null && $figure[0] > 0) {
+                $month        = dol_print_date($figure[0], '%Y-%m');
+                $sums[$month] = ($sums[$month] ?? 0) + $figure[1];
             }
         }
 
@@ -454,8 +640,8 @@ class TmdStats
         for ($i = self::NB_MONTHS - 1; $i >= 0; $i--) {
             $start    = dol_time_plus_duree($first, -$i, 'm');
             $before   = dol_time_plus_duree($start, -12, 'm');
-            $current  = $counts[dol_print_date($start, '%Y-%m')] ?? 0;
-            $previous = $counts[dol_print_date($before, '%Y-%m')] ?? 0;
+            $current  = (float) ($sums[dol_print_date($start, '%Y-%m')] ?? 0);
+            $previous = (float) ($sums[dol_print_date($before, '%Y-%m')] ?? 0);
             $months[] = [
                 'label'         => dol_print_date($start, '%b'),
                 'name'          => dol_print_date($start, '%B'),
@@ -463,12 +649,14 @@ class TmdStats
                 'previousTitle' => dol_print_date($before, '%B %Y'),
                 'current'       => $current,
                 'previous'      => $previous,
+                'currentLabel'  => $format($current),
+                'previousLabel' => $format($previous),
                 'evolution'     => $previous > 0 ? ($current >= $previous ? '+' : '') . round(($current - $previous) / $previous * 100) . ' %' : '',
             ];
             $max = max($max, $current, $previous);
         }
 
-        // Four steps of 1, 2 or 5 times a power of ten: whole numbers of requests on the axis
+        // Four steps of 1, 2 or 5 times a power of ten: whole figures on the axis
         $raw  = max(1, $max / 4);
         $unit = pow(10, floor(log10($raw)));
         $step = $unit;
@@ -479,14 +667,20 @@ class TmdStats
             }
         }
         $step  = max(1, (int) $step);
-        $total = (int) array_sum(array_column($months, 'current'));
+        $total = (float) array_sum(array_column($months, 'current'));
+        $ticks = [];
+        foreach ([4, 3, 2, 1, 0] as $times) {
+            // The axis without currency: the title of the card says it
+            $ticks[] = price($step * $times, 0, $langs, 1, 0, 0);
+        }
 
         return [
-            'months'    => $months,
-            'scale'     => $step * 4,
-            'ticks'     => [$step * 4, $step * 3, $step * 2, $step, 0],
-            'total'     => $total,
-            'evolution' => $this->evolution($total, (int) array_sum(array_column($months, 'previous')), $langs->transnoentities('TmdStatsChartCompared')),
+            'months'     => $months,
+            'scale'      => $step * 4,
+            'ticks'      => $ticks,
+            'total'      => $total,
+            'totalLabel' => $format($total),
+            'evolution'  => $this->evolution($total, (float) array_sum(array_column($months, 'previous')), $langs->transnoentities($compared)),
         ];
     }
 
@@ -537,17 +731,79 @@ class TmdStats
     /**
      * Width of the bar of each row of a card, in % of the largest figure of the card
      *
-     * @param  array<int,array{nb:int}> $rows Rows of the card
-     * @return array                          Rows with their width
+     * @param  array<int,array> $rows   Rows of the card
+     * @param  string           $figure Key of the figure of a row: its number of requests, or its amount
+     * @return array                    Rows with their width
      */
-    protected function withWidths(array $rows): array
+    protected function withWidths(array $rows, string $figure = 'nb'): array
     {
-        $max = max(array_column($rows, 'nb') ?: [0]);
+        $max = max(array_column($rows, $figure) ?: [0]);
         foreach ($rows as $key => $row) {
-            $rows[$key]['width'] = $max > 0 ? round($row['nb'] / $max * 100, 1) : 0;
+            $rows[$key]['width'] = $max > 0 ? round(max(0, $row[$figure]) / $max * 100, 1) : 0;
         }
 
         return $rows;
+    }
+
+    /**
+     * Amounts excluding tax of the requests received over the period, as the counters above the list for the same
+     * period: to invoice, invoiced, paid, a bar each; the cost of the subcontracting; what is left once it is paid
+     *
+     * @return array{rows:array,max:float,value:string,margin:string}
+     */
+    protected function getAmounts(): array
+    {
+        global $langs;
+
+        // Invoiced: issued or legacy (ticked by hand before), not paid. Subcontracted: among all of them, its cost
+        $amounts = [
+            'done'          => ['TmdStatusDoneToInvoice', $this->toInvoiceQuery(), 'TmdToInvoiceAmountHelp'],
+            'invoiced'      => ['TmdInvoicedPlural', '&search_invoiced[]=' . Tmd::INVOICE_ISSUED . '&search_invoiced[]=' . Tmd::INVOICE_LEGACY, 'TmdInvoiceAmountHelp'],
+            'paid'          => ['TmdPaidPlural', '&search_invoiced[]=' . Tmd::INVOICE_PAID, 'TmdInvoiceAmountHelp'],
+            'subcontracted' => ['TmdStatsSubcontractingCost', '&search_subcontracted=1', 'TmdSubcontractedAmountHelp'],
+        ];
+        $sums   = array_fill_keys(array_keys($amounts), 0.0);
+        $counts = array_fill_keys(array_keys($amounts), 0);
+        foreach ($this->requests as $request) {
+            if (!$this->isRequest($request) || !$this->inPeriod($request->received)) {
+                continue;
+            }
+            if ($this->isToInvoice($request)) {
+                $counts['done']++;
+                $sums['done'] += $this->toInvoiceAmount($request);
+            } elseif ($request->invoiced === Tmd::INVOICE_PAID) {
+                $counts['paid']++;
+                $sums['paid'] += $request->share;
+            } elseif ($this->isBilled($request)) {
+                $counts['invoiced']++;
+                $sums['invoiced'] += $request->share;
+            }
+            if (!empty($request->subcontracted)) {
+                $counts['subcontracted']++;
+                $sums['subcontracted'] += $request->cost;
+            }
+        }
+
+        $rows = [];
+        foreach ($amounts as $tone => $amount) {
+            $rows[] = [
+                'label'  => $langs->transnoentities($amount[0]),
+                'tone'   => $tone,
+                'amount' => $sums[$tone],
+                'value'  => self::money($sums[$tone]),
+                'nb'     => $counts[$tone],
+                'help'   => $langs->transnoentities($amount[2]),
+                'url'    => $this->listUrl($amount[1] . $this->periodQuery()),
+            ];
+        }
+        $value = $sums['done'] + $sums['invoiced'] + $sums['paid'];
+
+        return [
+            'rows'   => $this->withWidths($rows, 'amount'),
+            'max'    => max(max($sums), max($counts)),
+            'value'  => $langs->transnoentities('TmdAmountExclTax', self::money($value)),
+            'margin' => $langs->transnoentities('TmdAmountExclTax', self::money($value - $sums['subcontracted'])),
+        ];
     }
 
     /**
@@ -647,9 +903,10 @@ class TmdStats
     }
 
     /**
-     * Customers with the most requests received over the period: received, done, mean processing time, to invoice
+     * Customers with the most requests received over the period: received, done, mean processing time, to invoice, their
+     * amount excluding tax (to invoice, invoiced and paid, as the card of the amounts)
      *
-     * @return array<int,array{thirdparty:string,received:int,done:int,time:string,toInvoice:int}>
+     * @return array<int,array{thirdparty:string,received:int,done:int,time:string,toInvoice:int,amount:string}>
      */
     protected function getCustomers(): array
     {
@@ -662,11 +919,12 @@ class TmdStats
             }
             $socId = (int) $request->fk_soc;
             if (!isset($perSoc[$socId])) {
-                $perSoc[$socId] = ['request' => $request, 'received' => 0, 'done' => 0, 'times' => [], 'toInvoice' => 0];
+                $perSoc[$socId] = ['request' => $request, 'received' => 0, 'done' => 0, 'times' => [], 'toInvoice' => 0, 'amount' => 0.0];
             }
             $perSoc[$socId]['received']++;
             $perSoc[$socId]['done']      += !empty($request->done) ? 1 : 0;
             $perSoc[$socId]['toInvoice'] += $this->isToInvoice($request) ? 1 : 0;
+            $perSoc[$socId]['amount']    += $this->isToInvoice($request) ? $this->toInvoiceAmount($request) : ($this->isBilled($request) ? $request->share : 0.0);
             $time = $this->processingTime($request);
             if ($time > 0) {
                 $perSoc[$socId]['times'][] = $time;
@@ -684,6 +942,7 @@ class TmdStats
                 'done'       => $line['done'],
                 'time'       => !empty($line['times']) ? self::days(array_sum($line['times']) / count($line['times'])) : '-',
                 'toInvoice'  => $line['toInvoice'],
+                'amount'     => self::money($line['amount']),
             ];
         }
 
