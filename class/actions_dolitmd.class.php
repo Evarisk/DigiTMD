@@ -229,6 +229,8 @@ class ActionsDolitmd
             'label'  => $langs->transnoentities('TmdSubcontractedPlural'),
             'url'    => $followUrl . ($subcontracted === '1' && empty($invoiced) ? '' : '&search_subcontracted=1'),
             'active' => $subcontracted === '1' && empty($invoiced),
+            'amount' => dolitmd_amount_excl_tax($figures['amounts']['subcontracted']),
+            'help'   => $langs->transnoentities('TmdSubcontractedAmountHelp'),
         ], [
             'id'     => 'toInvoice',
             'label'  => $langs->transnoentities('TmdToInvoice'),
