@@ -219,14 +219,15 @@ colonne Tiers ; colonnes Facturation, Sous-traitant, N° de document du sous-tra
   sous-traitance, Retirer la sous-traitance (avec confirmation), Fusionner, export, suppression.
 - Au-dessus : deux blocs de compteurs, chacun un filtre (cliqué de nouveau, il est retiré) et mis à jour en direct.
   **Traitement** : Toutes, En retard (en rouge), En attente, Fait, Erronées. **Facturation** : Sous-traitées, À facturer
-  (faites, facture pas encore validée), En brouillon, Facturées, Payées, avec leur montant HT : la part de chaque
-  facture partagée entre ses demandes, et pour « À facturer » le prix du service de la configuration (pour le tiers)
-  des demandes faites sans facture.
+  (faites, facture pas encore validée), En brouillon, Facturées, Payées, avec leur montant HT : pour « Sous-traitées »,
+  le total des coûts de sous-traitance saisis ; sinon la part de chaque facture partagée entre ses demandes, et pour
+  « À facturer » le prix du service de la configuration (pour le tiers) des demandes faites sans facture.
 - **Période de réception** et **Personne** : deux menus à côté du titre de la liste. Période : Toutes les dates, Ce
   mois-ci, Mois dernier, Ce trimestre, Trimestre dernier, Cette année, Année dernière, sur la date de réception de la
   demande (une demande saisie à la main est reçue le jour de sa saisie) ; les dates choisies s'affichent dans le filtre
   de la colonne « Reçue le ». Personne : qui a fait la demande (« Faite par »), sinon la personne à qui son ticket est
-  attribué. Les compteurs suivent la période, la personne et la catégorie choisies ; tout se combine (« À facturer » du
+  attribué ; une demande sous-traitée n'est à personne (le sous-traitant l'a faite), elle n'apparaît que sans personne
+  choisie. Les compteurs suivent la période, la personne et la catégorie choisies ; tout se combine (« À facturer » du
   mois dernier pour une personne) et reste au tri, au changement de page et à l'export.
 
 Un expéditeur inconnu (aucun tiers ni contact n'a son adresse) est rattaché au tiers de ses demandes précédentes, sinon
@@ -239,7 +240,8 @@ Une demande peut aussi être saisie à la main (Nouvelle demande TMD).
 
 Menu DoliTMD → Statistiques TMD, dans le design de la page d'accueil de ReedCRM. Période : mois, trimestre ou année en
 cours (le mois par défaut), comparée à la période précédente au même avancement. Menu **Personne** : toute la page ne
-compte plus que ses demandes (qui l'a faite, sinon à qui son ticket est attribué), et chaque lien vers la liste la garde.
+compte plus que ses demandes (qui l'a faite, sinon à qui son ticket est attribué ; jamais une sous-traitée), et chaque
+lien vers la liste la garde.
 
 - **Chiffres clés** (chaque tuile ouvre la liste derrière son chiffre) : demandes reçues (date du mail, dont en
   sous-traitance, erronées à part), demandes traitées (passées à Fait, délai moyen et médian du mail à Fait), part
