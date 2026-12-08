@@ -102,6 +102,7 @@ TmdOrderRefHelp        = The purchase order of the customer, as customer referen
 TmdDestination         = Destination
 TmdDestinationHelp     = Country of destination, written on the invoice with the mode (category). Filled by itself when empty: from the name of the document, else from the subject of the mail.
 TmdDateDone            = Done on
+TmdDateDoneHelp        = The day the request was done (the DGD sent), the date of its line of invoice. Filled by itself when Done is ticked; to correct here when the DGD left another day.
 TmdUserDone            = Done by
 TmdUserDoneHelp        = The person who sent « request done » from the card of the request, even when someone else had ticked it Done already; without this mail, the one who ticked Done. Not the person the ticket is assigned to.
 TmdDateInvoiced        = Invoiced on

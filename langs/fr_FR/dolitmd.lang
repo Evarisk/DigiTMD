@@ -102,6 +102,7 @@ TmdOrderRefHelp        = Le bon de commande du client, en réf. client de sa fac
 TmdDestination         = Destination
 TmdDestinationHelp     = Pays de destination, repris sur la facture avec le mode (catégorie). Rempli tout seul s'il est vide : depuis le nom du document, sinon depuis l'objet du mail.
 TmdDateDone            = Faite le
+TmdDateDoneHelp        = Le jour où la demande a été faite (la DGD envoyée), repris en date sur la facture. Rempli tout seul quand Fait est coché ; à corriger ici quand la DGD est partie un autre jour.
 TmdUserDone            = Faite par
 TmdUserDoneHelp        = La personne qui a envoyé « demande traitée » depuis la fiche de la demande, même si quelqu'un d'autre l'avait déjà cochée Fait ; sans ce mail, celle qui a coché Fait. Ce n'est pas la personne assignée au ticket.
 TmdDateInvoiced        = Facturée le

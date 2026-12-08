@@ -232,7 +232,9 @@ class Tmd extends SaturneObject
         // Who did the request: the one who sent « request done » from the card, else the one who ticked done (never the
         // person the ticket is assigned to as such). A column of the list, next to the follow-up, the photo alone
         // (ActionsDolitmd::saturnePrintFieldListLoopObject()); on the card under done, photo and name
-        'date_done'        => ['type' => 'datetime',     'label' => 'TmdDateDone',      'enabled' => 1, 'position' => 66,  'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
+        // Done on: stamped when done is ticked, typed on the card for the day the request was really done (the DGD
+        // sent), the date of its line of invoice. Not edited in the list
+        'date_done'        => ['type' => 'datetime',     'label' => 'TmdDateDone',      'enabled' => 1, 'position' => 66,  'notnull' => 0, 'visible' => -1, 'noedit' => 1, 'help' => 'TmdDateDoneHelp'],
         'fk_user_done'     => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserDone', 'picto' => 'user', 'enabled' => 1, 'position' => 67, 'notnull' => 0, 'visible' => 5, 'noteditable' => 1, 'foreignkey' => 'user.rowid', 'csslist' => 'center', 'help' => 'TmdUserDoneHelp'],
         'date_invoiced'    => ['type' => 'date',         'label' => 'TmdDateInvoiced',  'enabled' => 1, 'position' => 140, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'noedit' => 1],
         'fk_user_invoiced' => ['type' => 'integer:User:user/class/user.class.php', 'label' => 'TmdUserInvoiced', 'picto' => 'user', 'enabled' => 1, 'position' => 145, 'notnull' => 0, 'visible' => -5, 'noteditable' => 1, 'foreignkey' => 'user.rowid'],
@@ -871,7 +873,7 @@ class Tmd extends SaturneObject
     {
         $before = null;
         if ($this->id > 0) {
-            $before = $this->db->getRow('SELECT done, subcontracted, status FROM ' . $this->db->prefix() . $this->table_element . ' WHERE rowid = ' . ((int) $this->id));
+            $before = $this->db->getRow('SELECT done, subcontracted, status, date_done FROM ' . $this->db->prefix() . $this->table_element . ' WHERE rowid = ' . ((int) $this->id));
         }
         $this->stampFlags($user, is_object($before) ? $before : null);
         // The empty choice of the select of the card is « 0 »
@@ -1737,10 +1739,16 @@ class Tmd extends SaturneObject
         $this->subcontracted = empty($this->subcontracted) ? 0 : 1;
         $this->invoiced      = array_key_exists((int) $this->invoiced, self::INVOICE_LABELS) ? (int) $this->invoiced : self::INVOICE_NONE;
         $wasDone             = $before !== null && !empty($before->done);
-        // Ticked now: stamped, unless a date is given on creation (request typed by hand afterwards)
-        if ($this->done && !$wasDone && ($before !== null || empty($this->date_done))) {
-            $this->date_done    = dol_now();
+        // A date typed on the card, or given on creation (request typed by hand afterwards): the day the request was
+        // really done (the DGD sent), kept. Ticked now without one: stamped now
+        $savedDate = $before !== null && !empty($before->date_done) ? (int) $this->db->jdate($before->date_done) : 0;
+        $dateGiven = !empty($this->date_done) && (int) $this->date_done !== $savedDate;
+        if ($this->done && !$wasDone) {
+            $this->date_done    = $dateGiven ? $this->date_done : dol_now();
             $this->fk_user_done = $user->id > 0 && !$this->subcontracted ? $user->id : null;
+        } elseif ($this->done && empty($this->date_done)) {
+            // Done still, its date emptied on the card: done now
+            $this->date_done = dol_now();
         } elseif (!$this->done) {
             $this->date_done    = null;
             $this->fk_user_done = null;
