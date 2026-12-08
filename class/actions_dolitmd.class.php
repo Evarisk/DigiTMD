@@ -149,7 +149,9 @@ class ActionsDolitmd
     }
 
     /**
-     * Cards of the states, quick filters of the states and of the periods of reception above the list of the TMD requests
+     * Above the list of the TMD requests: the counters of the states and of the invoicing, each one a filter (clicked
+     * again, it is removed), with the amounts of the invoicing; the menus of the period of reception and of the person.
+     * The counters follow the period, the person and the category chosen
      *
      * @param  array        $parameters Hook metadata (context, etc...)
      * @param  CommonObject $object     Current object
@@ -164,119 +166,169 @@ class ActionsDolitmd
             return 0;
         }
 
-        $counts = $object->countByStatus();
-        $follow = $object->countFollowUp();
-        $late   = $object->countLate();
-        $cards  = [
-            ['id' => 'late', 'label' => $langs->transnoentities('TmdLate'), 'value' => (string) $late, 'icon' => 'fas fa-exclamation-triangle', 'color' => $late > 0 ? 'red' : 'grey'],
-            ['id' => 'pending', 'label' => $langs->transnoentities('TmdStatusPending'), 'value' => (string) $counts[Tmd::STATUS_PENDING], 'icon' => 'fas fa-hourglass-half', 'color' => 'yellow'],
-            ['id' => 'done', 'label' => $langs->transnoentities('TmdStatusDone'), 'value' => (string) $counts[Tmd::STATUS_DONE], 'icon' => 'fas fa-check', 'color' => 'green'],
-            // Violet, orange, teal and brown: colours of DoliTMD (css/scss/page/_tmd.scss), Saturne has none
-            ['id' => 'subcontracted', 'label' => $langs->transnoentities('TmdSubcontractedPlural'), 'value' => (string) $follow['subcontracted'], 'icon' => 'fas fa-people-arrows', 'color' => 'purple'],
-            ['id' => 'toInvoice', 'label' => $langs->transnoentities('TmdToInvoice'), 'value' => (string) $follow['toInvoice'], 'icon' => 'fas fa-file-invoice', 'color' => 'orange'],
-            ['id' => 'invoiced', 'label' => $langs->transnoentities('TmdInvoicedPlural'), 'value' => (string) $follow['invoiced'], 'icon' => 'fas fa-file-invoice-dollar', 'color' => 'blue'],
-            ['id' => 'paid', 'label' => $langs->transnoentities('TmdPaidPlural'), 'value' => (string) $follow['paid'], 'icon' => 'fas fa-coins', 'color' => 'teal'],
-            // The total is the count of the list, next to its title: no card, the others hold on one row
-            ['id' => 'erroneous', 'label' => $langs->transnoentities('TmdErroneousPlural'), 'value' => (string) $counts[Tmd::STATUS_ERRONEOUS], 'icon' => 'fas fa-ban', 'color' => 'brown'],
-        ];
+        $context = dolitmd_list_context();
+        $figures = $object->bannerFigures($context);
+        $counts  = $figures['counts'];
 
-        // The menu of DoliTMD stays on the left whatever page the user came from
-        $listUrl  = dol_buildpath('/saturne/view/saturne_list.php', 1) . '?object_type=tmd&mainmenu=dolitmd&leftmenu=tmd';
-        $selected   = GETPOST('search_status', 'array');
-        $selected   = is_array($selected) ? array_values(array_map('intval', $selected)) : [];
-        $invoiced   = GETPOST('search_invoiced', 'array');
-        $invoiced   = is_array($invoiced) ? array_values(array_map('intval', $invoiced)) : [];
+        // The menu of DoliTMD stays on the left whatever page the user came from. The category chosen in the list (ADR
+        // only, say) and the person stay through every filter of the banner
+        $listUrl = dol_buildpath('/saturne/view/saturne_list.php', 1) . '?object_type=tmd&mainmenu=dolitmd&leftmenu=tmd';
+        $listUrl .= $context['category'] !== null ? '&search_category=' . urlencode($context['category']) : '';
+        $personParams = $context['person'] > 0 ? '&search_tmd_user=' . $context['person'] : '';
+        $selected     = GETPOST('search_status', 'array');
+        $selected     = is_array($selected) ? array_values(array_map('intval', $selected)) : [];
+        $invoiced     = GETPOST('search_invoiced', 'array');
+        $invoiced     = is_array($invoiced) ? array_values(array_map('intval', $invoiced)) : [];
         sort($invoiced);
         $subcontracted = GETPOST('search_subcontracted', 'alpha');
         $lateActive    = GETPOST('search_done', 'alpha') === '0' && GETPOSTISSET('search_date_due_dtendday');
-        // The category chosen in the list (ADR only, say) stays through the quick filters, which are about the states and the periods
-        $category   = Tmd::normalizeCategory(GETPOST('search_category', 'alpha'));
-        $listUrl   .= $category !== null ? '&search_category=' . urlencode($category) : '';
         // The period of reception chosen (this month, say, or the dates typed in the filter of the column) stays through
-        // the filters of the states and of the follow-up, and those through the filters of the periods
-        $range        = dolitmd_list_date_range('date_mail');
-        $periodParams = dolitmd_date_range_params('date_mail', $range['start'], $range['end']);
+        // the counters, and the counters through the periods
+        $periodParams = dolitmd_date_range_params('date_mail', $context['range']['start'], $context['range']['end']);
         $followParams = implode('', array_map(static fn (int $state): string => '&search_invoiced[]=' . $state, $invoiced)) . (in_array($subcontracted, ['0', '1'], true) ? '&search_subcontracted=' . $subcontracted : '');
-        // Each row of quick filters named on the left, in a column of the same width: their chips start at the same place
-        $presets      = [[
-            'raw' => '<span class="dolitmd-list-filters-label"><i class="fas fa-flag"></i> ' . dol_escape_htmltag($langs->transnoentities('TmdState')) . '</span>',
-        ], ['label' => $langs->transnoentities('TmdAll'), 'url' => $listUrl . $periodParams . $followParams . ($category !== null || $periodParams !== '' || $followParams !== '' ? '' : '&button_removefilter=1'), 'icon' => 'fas fa-list', 'active' => empty($selected) && !$lateActive]];
         // Late: not done, deadline yesterday at the latest (the filters of the list: follow-up and deadline), never a
         // subcontracted or erroneous one (the state pending)
-        $yesterday  = dol_time_plus_duree(dol_now(), -1, 'd');
-        $lateParams = '&search_done=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_subcontracted=0&search_date_due_dtendday=' . dol_print_date($yesterday, '%d') . '&search_date_due_dtendmonth=' . dol_print_date($yesterday, '%m') . '&search_date_due_dtendyear=' . dol_print_date($yesterday, '%Y');
-        $presets[]  = [
-            'label'  => $langs->transnoentities('TmdLate'),
-            'url'    => $listUrl . $periodParams . $lateParams,
-            'icon'   => 'fas fa-exclamation-triangle',
-            'active' => $lateActive,
-        ];
-        $statePresets = [
-            Tmd::STATUS_PENDING   => ['TmdStatusPending', 'fas fa-hourglass-half'],
-            Tmd::STATUS_DONE      => ['TmdStatusDone', 'fas fa-check'],
-            Tmd::STATUS_ERRONEOUS => ['TmdStatusErroneous', 'fas fa-ban'],
-        ];
-        foreach ($statePresets as $status => $preset) {
-            $presets[] = [
-                'label'  => $langs->transnoentities($preset[0]),
-                'url'    => $listUrl . $periodParams . $followParams . '&search_status[]=' . $status,
-                'icon'   => $preset[1],
-                'active' => $selected === [$status] && !$lateActive,
-            ];
-        }
-
-        // Follow-up: subcontracted, then the invoicing (read on the invoices). To invoice: done, the invoice not issued
+        $yesterday   = dol_time_plus_duree(dol_now(), -1, 'd');
+        $lateParams  = '&search_done=0&search_status[]=' . Tmd::STATUS_PENDING . '&search_subcontracted=0&search_date_due_dtendday=' . dol_print_date($yesterday, '%d') . '&search_date_due_dtendmonth=' . dol_print_date($yesterday, '%m') . '&search_date_due_dtendyear=' . dol_print_date($yesterday, '%Y');
         $stateParams = $lateActive ? $lateParams : implode('', array_map(static fn (int $status): string => '&search_status[]=' . $status, $selected));
-        $follows     = [[
-            'raw' => '<span class="dolitmd-list-filters-label" title="' . dol_escape_htmltag($langs->transnoentities('TmdFollowUpFilterHelp')) . '"><i class="fas fa-tasks"></i> ' . dol_escape_htmltag($langs->transnoentities('TmdFollowUp')) . '</span>',
-        ], [
+
+        // Processing: all, late, then each state. Clicked again, a state goes back to all
+        $stateUrl   = $listUrl . $periodParams . $personParams . $followParams;
+        $allUrl     = $stateUrl . ($context['category'] !== null || $periodParams !== '' || $personParams !== '' || $followParams !== '' ? '' : '&button_removefilter=1');
+        $processing = [[
+            'id'     => 'all',
             'label'  => $langs->transnoentities('TmdAll'),
-            'url'    => $listUrl . $periodParams . ($lateActive ? '' : $stateParams),
-            'active' => empty($invoiced) && $subcontracted === '',
+            'url'    => $allUrl,
+            'active' => empty($selected) && !$lateActive,
         ], [
-            'label'  => $langs->transnoentities('TmdSubcontractedPlural'),
-            'url'    => $listUrl . $periodParams . ($lateActive ? '' : $stateParams) . '&search_subcontracted=1',
-            'icon'   => 'fas fa-people-arrows',
-            'active' => $subcontracted === '1' && empty($invoiced),
+            'id'     => 'late',
+            'label'  => $langs->transnoentities('TmdLate'),
+            'url'    => $lateActive ? $allUrl : $listUrl . $periodParams . $personParams . $lateParams,
+            'active' => $lateActive,
+            'alert'  => true,
+            'icon'   => 'fas fa-exclamation-triangle',
         ]];
+        $states = ['pending' => [Tmd::STATUS_PENDING, 'TmdStatusPending'], 'done' => [Tmd::STATUS_DONE, 'TmdStatusDone'], 'erroneous' => [Tmd::STATUS_ERRONEOUS, 'TmdErroneousPlural']];
+        foreach ($states as $id => $state) {
+            $active       = $selected === [$state[0]] && !$lateActive;
+            $processing[] = [
+                'id'     => $id,
+                'label'  => $langs->transnoentities($state[1]),
+                'url'    => $active ? $allUrl : $stateUrl . '&search_status[]=' . $state[0],
+                'active' => $active,
+            ];
+        }
+
+        // Invoicing: subcontracted, then the invoicing read on the invoices, with their amount excluding tax. To invoice:
+        // done, the invoice not issued yet. Clicked again, a filter is removed
+        $followUrl = $listUrl . $periodParams . $personParams . ($lateActive ? '' : $stateParams);
         $toInvoice = [Tmd::INVOICE_NONE, Tmd::INVOICE_DRAFT];
-        $follows[] = [
-            'label'  => $langs->transnoentities('TmdToInvoice'),
-            'url'    => $listUrl . $periodParams . '&search_status[]=' . Tmd::STATUS_DONE . '&search_invoiced[]=' . Tmd::INVOICE_NONE . '&search_invoiced[]=' . Tmd::INVOICE_DRAFT,
-            'icon'   => 'fas fa-file-invoice',
-            'active' => $invoiced === $toInvoice && $selected === [Tmd::STATUS_DONE] && $subcontracted === '',
-        ];
-        $invoicePresets = [
-            'TmdInvoiceDraft'    => [[Tmd::INVOICE_DRAFT], 'fas fa-file-invoice'],
-            'TmdInvoicedPlural'  => [[Tmd::INVOICE_ISSUED, Tmd::INVOICE_LEGACY], 'fas fa-file-invoice-dollar'],
-            'TmdPaidPlural'      => [[Tmd::INVOICE_PAID], 'fas fa-coins'],
-        ];
-        foreach ($invoicePresets as $label => $preset) {
-            $follows[] = [
-                'label'  => $langs->transnoentities($label),
-                'url'    => $listUrl . $periodParams . ($lateActive ? '' : $stateParams) . implode('', array_map(static fn (int $state): string => '&search_invoiced[]=' . $state, $preset[0])),
-                'icon'   => $preset[1],
-                'active' => $invoiced === $preset[0] && $subcontracted === '',
-            ];
-        }
-
-        // Periods, on the date the request was received
-        $periods     = [[
-            'raw' => '<span class="dolitmd-list-filters-label" title="' . dol_escape_htmltag($langs->transnoentities('TmdPeriodHelp')) . '"><i class="far fa-calendar-alt"></i> ' . dol_escape_htmltag($langs->transnoentities('TmdPeriodReceived')) . '</span>',
+        $toInvoiceActive = $invoiced === $toInvoice && $selected === [Tmd::STATUS_DONE] && $subcontracted === '';
+        $invoicing = [[
+            'id'     => 'subcontracted',
+            'label'  => $langs->transnoentities('TmdSubcontractedPlural'),
+            'url'    => $followUrl . ($subcontracted === '1' && empty($invoiced) ? '' : '&search_subcontracted=1'),
+            'active' => $subcontracted === '1' && empty($invoiced),
         ], [
-            'label'  => $langs->transnoentities('TmdPeriodAll'),
-            'url'    => $listUrl . $stateParams . $followParams,
-            'active' => $range['start'] === null && $range['end'] === null,
+            'id'     => 'toInvoice',
+            'label'  => $langs->transnoentities('TmdToInvoice'),
+            'url'    => $toInvoiceActive ? $listUrl . $periodParams . $personParams : $listUrl . $periodParams . $personParams . '&search_status[]=' . Tmd::STATUS_DONE . '&search_invoiced[]=' . Tmd::INVOICE_NONE . '&search_invoiced[]=' . Tmd::INVOICE_DRAFT,
+            'active' => $toInvoiceActive,
+            'amount' => dolitmd_amount_excl_tax($figures['amounts']['toInvoice']),
+            'help'   => $langs->transnoentities('TmdToInvoiceAmountHelp'),
         ]];
-        foreach (dolitmd_list_periods() as $period) {
-            $periods[] = [
-                'label'  => $langs->transnoentities($period['label']),
-                'url'    => $listUrl . $stateParams . $followParams . dolitmd_date_range_params('date_mail', $period['start'], $period['end']),
-                'active' => $range['start'] === $period['start'] && $range['end'] === $period['end'],
+        $invoiceStates = [
+            'draft'    => [[Tmd::INVOICE_DRAFT], 'TmdDraftPlural'],
+            'invoiced' => [[Tmd::INVOICE_ISSUED, Tmd::INVOICE_LEGACY], 'TmdInvoicedPlural'],
+            'paid'     => [[Tmd::INVOICE_PAID], 'TmdPaidPlural'],
+        ];
+        foreach ($invoiceStates as $id => $state) {
+            $active      = $invoiced === $state[0] && $subcontracted === '';
+            $invoicing[] = [
+                'id'     => $id,
+                'label'  => $langs->transnoentities($state[1]),
+                'url'    => $followUrl . ($active ? '' : implode('', array_map(static fn (int $invoice): string => '&search_invoiced[]=' . $invoice, $state[0]))),
+                'active' => $active,
+                'amount' => dolitmd_amount_excl_tax($figures['amounts'][$id]),
+                'help'   => $langs->transnoentities('TmdInvoiceAmountHelp'),
             ];
         }
+        $withValues = static fn (array $counters): array => array_map(static fn (array $counter): array => $counter + ['value' => $counts[$counter['id']]], $counters);
 
-        $this->resprints = '<div class="dolitmd-list-banner">' . saturne_render_kpi_cards($cards) . '<div class="dolitmd-list-filters">' . saturne_render_list_presets($presets) . saturne_render_list_presets($follows) . saturne_render_list_presets($periods) . '</div></div>';
+        // Menus: the period of reception (the dates typed in the filter of the column, when they are no period of the
+        // menu), its picto on the choice shown; the person, with the photo of each user
+        $range   = $context['range'];
+        $periods = [['value' => '', 'label' => $langs->transnoentities('TmdPeriodAll'), 'url' => $listUrl . $personParams . $stateParams . $followParams, 'selected' => $range['start'] === null && $range['end'] === null]];
+        foreach (dolitmd_list_periods() as $key => $period) {
+            $periods[] = [
+                'value'    => $key,
+                'label'    => $langs->transnoentities($period['label']),
+                'url'      => $listUrl . $personParams . $stateParams . $followParams . dolitmd_date_range_params('date_mail', $period['start'], $period['end']),
+                'selected' => $range['start'] === $period['start'] && $range['end'] === $period['end'],
+            ];
+        }
+        if (!in_array(true, array_column($periods, 'selected'), true)) {
+            $periods[] = ['value' => 'custom', 'label' => $langs->transnoentities('TmdPeriodCustom'), 'url' => $listUrl . $personParams . $stateParams . $followParams . $periodParams, 'selected' => true];
+        }
+        foreach ($periods as $key => $period) {
+            $periods[$key]['html']       = dolitmd_menu_option_html('', $period['label']);
+            $periods[$key]['selectHtml'] = dolitmd_menu_option_html('far fa-calendar-alt', $period['label']);
+        }
+        $everyone = dolitmd_person_option_html(null, $langs->transnoentities('TmdPersonAll'));
+        $persons  = [['value' => 0, 'label' => $langs->transnoentities('TmdPersonAll'), 'url' => $listUrl . $periodParams . $stateParams . $followParams, 'selected' => $context['person'] === 0, 'html' => $everyone, 'selectHtml' => $everyone]];
+        foreach ($object->persons() as $userId => $person) {
+            $html      = dolitmd_person_option_html($person);
+            $persons[] = ['value' => $userId, 'label' => $person->getFullName($langs), 'url' => $listUrl . $periodParams . $stateParams . $followParams . '&search_tmd_user=' . $userId, 'selected' => $context['person'] === $userId, 'html' => $html, 'selectHtml' => $html];
+        }
+
+        $bannerBlocks  = [
+            ['title' => $langs->transnoentities('TmdBannerProcessing'), 'counters' => $withValues($processing)],
+            ['title' => $langs->transnoentities('TmdBannerInvoicing'), 'counters' => $withValues($invoicing)],
+        ];
+        $bannerMenus   = [
+            ['id' => 'dolitmd-menu-period', 'label' => $langs->transnoentities('TmdPeriodReceived'), 'help' => $langs->transnoentities('TmdPeriodHelp'), 'name' => '', 'set' => $periodParams !== '', 'options' => $periods],
+            ['id' => 'dolitmd-menu-person', 'label' => $langs->transnoentities('TmdPerson'), 'help' => $langs->transnoentities('TmdPersonHelp'), 'name' => 'search_tmd_user', 'set' => $context['person'] > 0, 'options' => $persons],
+        ];
+        $bannerContext = $context['query'];
+
+        ob_start();
+        include __DIR__ . '/../core/tpl/dolitmd_tmd_list_banner.tpl.php';
+        $this->resprints = ob_get_clean();
+
+        return 0;
+    }
+
+    /**
+     * The person chosen above the list of the TMD requests: who did the request, else the one its ticket is assigned to
+     *
+     * @param  array        $parameters Hook metadata (context, etc...)
+     * @param  CommonObject $object     Current object
+     * @return int                      0 < on error, 0 on success, 1 to replace standard code
+     */
+    public function printFieldListWhere(array $parameters, $object): int
+    {
+        $this->resprints = '';
+        if (is_object($object) && $object->element === 'tmd') {
+            $this->resprints = $object->personSql(dolitmd_list_person());
+        }
+
+        return 0;
+    }
+
+    /**
+     * The person chosen above the list of the TMD requests, kept by its sorting and its pages
+     *
+     * @param  array        $parameters Hook metadata (context, etc...)
+     * @param  CommonObject $object     Current object
+     * @return int                      0 < on error, 0 on success, 1 to replace standard code
+     */
+    public function printFieldListSearchParam(array $parameters, $object): int
+    {
+        $this->resprints = '';
+        $person          = dolitmd_list_person();
+        if (is_object($object) && $object->element === 'tmd' && $person > 0) {
+            $this->resprints = '&search_tmd_user=' . $person;
+        }
 
         return 0;
     }
