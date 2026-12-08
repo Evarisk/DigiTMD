@@ -74,6 +74,11 @@ class TmdStats
     protected int $comparisonEnd = 0;
 
     /**
+     * @var int Person chosen (Tmd::personSql(): who did the request, else the one its ticket is assigned to), 0 for everyone
+     */
+    protected int $person = 0;
+
+    /**
      * @var int Timestamp the statistics are read at, the same for every figure
      */
     protected int $now = 0;
@@ -95,17 +100,20 @@ class TmdStats
     }
 
     /**
-     * Statistics of the period, everything the page shows
+     * Statistics of the period, everything the page shows, over the requests of a person or of everyone
      *
      * @param  string $period One of PERIODS, the month otherwise
+     * @param  int    $person Id of the user (Tmd::personSql()), 0 for everyone
      * @return array
      */
-    public function load(string $period): array
+    public function load(string $period, int $person = 0): array
     {
+        $this->person = max(0, $person);
         $this->setPeriod($period);
         $this->loadRequests();
 
         return [
+            'person'      => $this->person,
             'period'      => $this->period,
             'periodStart' => $this->periodStart,
             'periodEnd'   => $this->periodEnd,
@@ -163,7 +171,7 @@ class TmdStats
             . ' t.fk_user_done, t.date_mail, t.date_creation, t.date_due, t.date_done, t.date_invoiced'
             . ' FROM ' . $this->db->prefix() . 'dolitmd_tmd AS t'
             . ' LEFT JOIN ' . $this->db->prefix() . 'societe AS s ON s.rowid = t.fk_soc'
-            . ' WHERE t.entity IN (' . getEntity('tmd') . ') AND t.status >= 0'
+            . ' WHERE t.entity IN (' . getEntity('tmd') . ') AND t.status >= 0' . (new Tmd($this->db))->personSql($this->person)
             . ' ORDER BY t.rowid';
         $resql = $this->db->query($sql);
         if (!$resql) {
@@ -301,14 +309,14 @@ class TmdStats
     }
 
     /**
-     * URL of the list of the requests, with more criteria
+     * URL of the list of the requests, with more criteria, for the person chosen
      *
      * @param  string $query Criteria, each one starting with &
      * @return string
      */
     protected function listUrl(string $query = ''): string
     {
-        return dol_buildpath('/saturne/view/saturne_list.php', 1) . '?object_type=tmd&mainmenu=dolitmd&leftmenu=tmd' . $query;
+        return dol_buildpath('/saturne/view/saturne_list.php', 1) . '?object_type=tmd&mainmenu=dolitmd&leftmenu=tmd' . $query . ($this->person > 0 ? '&search_tmd_user=' . $this->person : '');
     }
 
     /**
