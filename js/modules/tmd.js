@@ -17,8 +17,9 @@
 /**
  * \file    js/modules/tmd.js
  * \ingroup dolitmd
- * \brief   State and pictos done / invoiced of the TMD requests, saved at once (list and card); thirdparty of an
- *          unknown sender; files dropped anywhere on the card
+ * \brief   State and pictos done / invoiced of the TMD requests, saved at once (list and card), the counters above
+ *          the list following them; menus of the period and of the person; thirdparty of an unknown sender; files
+ *          dropped anywhere on the card
  */
 
 'use strict';
@@ -38,6 +39,83 @@ window.dolitmd.tmd = {};
 window.dolitmd.tmd.init = function() {
   window.dolitmd.tmd.event();
   window.dolitmd.tmd.markRows($('[data-dolitmd-state]').closest('tr[data-rowid]'));
+  window.dolitmd.tmd.placeListMenus();
+  window.dolitmd.tmd.initMenus();
+};
+
+/**
+ * Menus of the period and of the person (list and statistics) in select2: the photo of each person, the picto of the
+ * period chosen (data-html in the list, data-select-html once chosen, escaped by the PHP). Made once they are in their
+ * place: hidden, select2 reckons no width
+ *
+ * @returns {void}
+ */
+window.dolitmd.tmd.initMenus = function() {
+  if (typeof $.fn.select2 !== 'function') {
+    return;
+  }
+  const render = function(attribute) {
+    return function(data) {
+      const html = data.element ? $(data.element).attr(attribute) : '';
+      return html ? $('<span class="dolitmd-menu__option">').html(html) : data.text;
+    };
+  };
+  $('select.dolitmd-menu__select').not('.select2-hidden-accessible').each(function() {
+    const select = $(this);
+    select.select2({
+      width: 'auto',
+      dropdownAutoWidth: true,
+      minimumResultsForSearch: Infinity,
+      dropdownCssClass: 'dolitmd-menu-dropdown',
+      templateResult: render('data-html'),
+      templateSelection: render('data-select-html')
+    });
+    // No search field: the handler of Dolibarr would give the focus to none (null.focus())
+    select.on('select2:open', function(event) {
+      event.stopPropagation();
+    });
+  });
+};
+
+/**
+ * Menus of the period and of the person, drawn in the banner above the list: put next to the title of the list (still
+ * in its form, the person stays through the filters of the columns), in a cell of their own: eldy greys the cell of
+ * the title (filter: grayscale), which no child can undo
+ *
+ * @returns {void}
+ */
+window.dolitmd.tmd.placeListMenus = function() {
+  const menus = $('.dolitmd-list-banner .dolitmd-list-menus');
+  const title = $('.table-fiche-title tr.toptitle td.col-title').first();
+  if (menus.length && title.length) {
+    const cell = $('<td class="nobordernopadding valignmiddle dolitmd-title-menus"></td>');
+    title.after(cell);
+    menus.appendTo(cell);
+    title.closest('.table-fiche-title').addClass('dolitmd-list-title');
+  }
+};
+
+/**
+ * A choice in a menu of the list or of the statistics: its page
+ *
+ * @returns {void}
+ */
+window.dolitmd.tmd.navigate = function() {
+  const url = $(this).find('option:selected').data('url');
+  if (url) {
+    window.location.href = url;
+  }
+};
+
+/**
+ * Filters of the context of the list (period, person, category), sent again when a tick of a row is saved: the
+ * counters above the list are counted over them
+ *
+ * @returns {Object}
+ */
+window.dolitmd.tmd.listContext = function() {
+  const context = $('.dolitmd-list-banner').data('context');
+  return $.isPlainObject(context) ? context : {};
 };
 
 /**
@@ -83,6 +161,7 @@ window.dolitmd.tmd.showCategoryPicto = function() {
 window.dolitmd.tmd.event = function() {
   $(document).on('change', '.dolitmd-flag-input', window.dolitmd.tmd.saveFlag);
   $(document).on('change', '.dolitmd-state', window.dolitmd.tmd.saveState);
+  $(document).on('change', '.dolitmd-nav-select', window.dolitmd.tmd.navigate);
   $(document).on('change', '.saturne-inline-select[data-field="category"]', window.dolitmd.tmd.showCategoryPicto);
   $(document).on('click', '.dolitmd-sender-create', window.dolitmd.tmd.openThirdpartyModal);
   $(document).on('submit', '.dolitmd-soc-form', window.dolitmd.tmd.createThirdparty);
@@ -137,7 +216,7 @@ window.dolitmd.tmd.send = function(element, data, onError) {
     url: element.data('url'),
     type: 'POST',
     dataType: 'json',
-    data: $.extend({id: element.data('id'), token: window.dolitmd.tmd.token()}, data)
+    data: $.extend({id: element.data('id'), token: window.dolitmd.tmd.token()}, window.dolitmd.tmd.listContext(), data)
   }).done(function(answer) {
     if (!answer || !answer.success) {
       onError(answer && answer.error);
@@ -210,13 +289,16 @@ window.dolitmd.tmd.refresh = function(answer) {
   window.dolitmd.tmd.markRows($('tr[data-rowid="' + answer.id + '"]'));
   // Deadline: a request done is late no more
   $('tr[data-rowid="' + answer.id + '"] td[data-colkey="date_due"]').html(answer.due || '');
-  $.each(answer.counts || {}, function(state, count) {
-    $('.saturne-kpi-card[data-kpi-id="' + state + '"] .saturne-kpi-card-value').text(count);
+  // Counters above the list: their figure, faint at 0, red while there are late ones; the amounts of the invoicing
+  $.each(answer.counts || {}, function(id, count) {
+    const counter = $('.dolitmd-counter[data-counter-id="' + id + '"]');
+    counter.find('.dolitmd-counter__value').text(count);
+    counter.toggleClass('is-zero', count === 0);
+    counter.filter('[data-counter-alert]').toggleClass('is-alert', count > 0);
   });
-  // Card « Late »: red while there are some, grey when none
-  if (answer.counts && answer.counts.late !== undefined) {
-    $('.saturne-kpi-card[data-kpi-id="late"]').toggleClass('saturne-kpi-card-red', answer.counts.late > 0).toggleClass('saturne-kpi-card-grey', answer.counts.late === 0);
-  }
+  $.each(answer.amounts || {}, function(id, amount) {
+    $('.dolitmd-counter[data-counter-id="' + id + '"] .dolitmd-counter__amount').text(amount);
+  });
   if ($('.dolitmd-flag-input[data-id="' + answer.id + '"]').closest('.fichecenter').length) {
     $('.statusref').first().html(answer.status);
     // On the card, subcontracted changes the fields shown (subcontractor, cost taken from the last one, done by)

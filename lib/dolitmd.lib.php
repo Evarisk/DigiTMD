@@ -340,6 +340,105 @@ function dolitmd_date_range_params(string $field, ?array $start, ?array $end): s
 }
 
 /**
+ * Amount excluding tax of a counter above the list, rounded to the unit: « 1 100 € HT »
+ *
+ * @param  float  $amount Amount excluding tax
+ * @return string
+ */
+function dolitmd_amount_excl_tax(float $amount): string
+{
+    global $conf, $langs;
+
+    return $langs->transnoentities('TmdAmountExclTax', price(price2num($amount, 'MT'), 0, $langs, 1, -1, 0, $conf->currency));
+}
+
+/**
+ * A choice of a menu above the list or of the statistics (select2, js/modules/tmd.js): its picto and its name
+ *
+ * @param  string $icon  Classes of the picto, empty for none
+ * @param  string $label Name, not escaped
+ * @return string        HTML, to escape as the value of an attribute data-html
+ */
+function dolitmd_menu_option_html(string $icon, string $label): string
+{
+    return ($icon !== '' ? '<i class="' . dol_escape_htmltag($icon) . ' dolitmd-menu__icon"></i>' : '') . '<span>' . dol_escape_htmltag($label) . '</span>';
+}
+
+/**
+ * A person of the menu « Person »: the photo of the user (its avatar without one), its full name; everyone: a picto
+ *
+ * @param  User|null $person User, null for everyone
+ * @param  string    $label  Name of everyone, when no user
+ * @return string            HTML, to escape as the value of an attribute data-html
+ */
+function dolitmd_person_option_html(?User $person, string $label = ''): string
+{
+    global $langs;
+
+    require_once DOL_DOCUMENT_ROOT . '/core/class/html.form.class.php';
+
+    if ($person === null) {
+        return '<span class="dolitmd-avatar dolitmd-avatar--all"><i class="fas fa-users"></i></span><span>' . dol_escape_htmltag($label) . '</span>';
+    }
+
+    return Form::showphoto('userphoto', $person, 0, 0, 0, 'dolitmd-avatar', 'mini', 0, 1) . '<span>' . dol_escape_htmltag($person->getFullName($langs)) . '</span>';
+}
+
+/**
+ * The filters of the list are being removed (its button « remove the filters »): it ignores those sent with it
+ *
+ * @return bool
+ */
+function dolitmd_list_filters_removed(): bool
+{
+    return GETPOST('button_removefilter_x', 'alpha') !== '' || GETPOST('button_removefilter.x', 'alpha') !== '' || GETPOST('button_removefilter', 'alpha') !== '';
+}
+
+/**
+ * Person the list of the TMD requests is filtered on (its menu « Person », Tmd::personSql())
+ *
+ * @return int Id of the user, 0 for everyone
+ */
+function dolitmd_list_person(): int
+{
+    return dolitmd_list_filters_removed() ? 0 : max(0, GETPOSTINT('search_tmd_user'));
+}
+
+/**
+ * Filters of the list of the TMD requests that its counters follow: the period of reception, the person, the category.
+ * The filters of the states and of the invoicing are the counters themselves. Read from the list, or from the call
+ * that saves a tick of one of its rows (js/modules/tmd.js sends them again)
+ *
+ * @return array{start:int|null,end:int|null,person:int,category:string|null,range:array{start:int[]|null,end:int[]|null},query:array<string,int|string>}
+ */
+function dolitmd_list_context(): array
+{
+    $removed  = dolitmd_list_filters_removed();
+    $range    = $removed ? ['start' => null, 'end' => null] : dolitmd_list_date_range('date_mail');
+    $person   = dolitmd_list_person();
+    $category = $removed ? null : Tmd::normalizeCategory(GETPOST('search_category', 'alpha'));
+
+    $query = [];
+    parse_str(ltrim(dolitmd_date_range_params('date_mail', $range['start'], $range['end']), '&'), $query);
+    if ($person > 0) {
+        $query['search_tmd_user'] = $person;
+    }
+    if ($category !== null) {
+        $query['search_category'] = $category;
+    }
+
+    return [
+        // The bounds as the filter of the column reads them (saturne_list.php): the first day from 0:00, the last to 23:59:59
+        'start'    => $range['start'] !== null ? (int) dol_mktime(0, 0, 0, $range['start'][1], $range['start'][2], $range['start'][0]) : null,
+        'end'      => $range['end'] !== null ? (int) dol_mktime(23, 59, 59, $range['end'][1], $range['end'][2], $range['end'][0]) : null,
+        'person'   => $person,
+        'category' => $category,
+        'range'    => $range,
+        'query'    => $query,
+    ];
+}
+
+/**
  * State of a TMD request in the list: a choice in the colours of its badge, saved at once by js/modules/tmd.js (the
  * badge alone for a user who may not modify the requests)
  *

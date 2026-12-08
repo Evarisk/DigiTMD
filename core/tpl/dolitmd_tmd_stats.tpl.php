@@ -26,7 +26,9 @@
  * The following variables must be defined by the caller:
  *
  * @var Translate $langs
- * @var array     $stats Statistics, from TmdStats::load()
+ * @var array     $stats         Statistics, from TmdStats::load()
+ * @var array     $personOptions Menu « Person » (select2, js/modules/tmd.js): value, label, url, selected, html
+ * @var string[]  $periodUrls    Period => its page, the person chosen kept
  */
 
 // The chart draws in a fixed box stretched over the plot: a month is 100 units wide, the plot 300 units high
@@ -40,11 +42,20 @@ $periods = ['month' => 'TmdStatsPeriodMonth', 'quarter' => 'TmdStatsPeriodQuarte
             <i class="far fa-calendar-alt"></i>
             <?php echo $langs->trans('TmdStatsRange', dol_print_date($stats['periodStart'], 'day', 'tzuserrel'), dol_print_date($stats['periodEnd'], 'day', 'tzuserrel')); ?>
         </div>
-        <nav class="dolitmd-stats-segmented" aria-label="<?php echo dol_escape_htmltag($langs->trans('TmdStatsPeriodFilter')); ?>">
-            <?php foreach ($periods as $periodKey => $periodLabel) : ?>
-                <a class="dolitmd-stats-segmented__item<?php echo $stats['period'] === $periodKey ? ' is-active' : ''; ?>" href="<?php echo dol_escape_htmltag($_SERVER['PHP_SELF'] . '?' . http_build_query(['mainmenu' => 'dolitmd', 'leftmenu' => 'tmd_stats', 'period' => $periodKey])); ?>"><?php echo $langs->trans($periodLabel); ?></a>
-            <?php endforeach; ?>
-        </nav>
+        <div class="dolitmd-stats__filters">
+            <span class="dolitmd-menu<?php echo $stats['person'] > 0 ? ' is-set' : ''; ?>" title="<?php echo dol_escape_htmltag($langs->trans('TmdPerson') . ' : ' . $langs->trans('TmdPersonHelp')); ?>">
+                <select id="dolitmd-stats-person" class="dolitmd-menu__select dolitmd-nav-select" aria-label="<?php echo dol_escape_htmltag($langs->trans('TmdPerson')); ?>">
+                    <?php foreach ($personOptions as $option) : ?>
+                        <option value="<?php echo (int) $option['value']; ?>" data-url="<?php echo dol_escape_htmltag($option['url']); ?>" data-html="<?php echo dol_escape_htmltag($option['html']); ?>" data-select-html="<?php echo dol_escape_htmltag($option['html']); ?>"<?php echo $option['selected'] ? ' selected' : ''; ?>><?php echo dol_escape_htmltag($option['label']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </span>
+            <nav class="dolitmd-stats-segmented" aria-label="<?php echo dol_escape_htmltag($langs->trans('TmdStatsPeriodFilter')); ?>">
+                <?php foreach ($periods as $periodKey => $periodLabel) : ?>
+                    <a class="dolitmd-stats-segmented__item<?php echo $stats['period'] === $periodKey ? ' is-active' : ''; ?>" href="<?php echo dol_escape_htmltag($periodUrls[$periodKey]); ?>"><?php echo $langs->trans($periodLabel); ?></a>
+                <?php endforeach; ?>
+            </nav>
+        </div>
     </div>
 
     <div class="dolitmd-stats__kpis">

@@ -13,12 +13,10 @@ $dt-erroneous: #994013;
 $dt-erroneous-soft: #f8ece5;
 $dt-erroneous-border: rgba(153, 64, 19, .3);
 
-// Invoice paid, card « To invoice »: teal and orange, none of the colours of the badges of Dolibarr
+// Invoice paid: teal, none of the colours of the badges of Dolibarr
 $dt-paid: #0f766e;
 $dt-paid-soft: #ccfbf1;
 $dt-paid-border: rgba(15, 118, 110, .3);
-$dt-to-invoice: #c2410c;
-$dt-to-invoice-soft: #ffedd5;
 
 // Not invoiced yet: a soft red, clear without shouting
 $dt-missing: #d64545;
@@ -27,57 +25,269 @@ $dt-missing-soft: #fdf0f0;
 $dt-missing-soft-hover: #fbe2e2;
 $dt-missing-border: rgba(214, 69, 69, .28);
 
-// Banner: cards of the states, then the quick filters
+// Banner above the list: two blocks of counters (processing, invoicing), each counter a filter. One colour for the
+// filter chosen (the blue of the theme), red for the late ones, no other
+$dt-blue: var(--saturne-primary, #0a6fd1);
+$dt-blue-soft: rgba(13, 138, 255, .1);
+$dt-blue-border: rgba(13, 138, 255, .35);
+$dt-line: #e2e8f0;
+$dt-muted: #6b7280;
+$dt-late: var(--saturne-danger, #dc2626);
+
 .dolitmd-list-banner {
+  margin: 2px 0 6px;
+}
+
+.dolitmd-counters {
   display: flex;
-  flex-direction: column;
   gap: 12px;
-
-  .saturne-kpi-cards {
-    margin-bottom: 0;
-  }
 }
 
-// Quick filters: the states, then the periods of reception on a row of their own, closer to each other than to the cards
-.dolitmd-list-filters {
+.dolitmd-counters__group {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 8px 8px;
+  background: #fff;
+  border: 1px solid $dt-line;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+}
+
+.dolitmd-counters__title {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: $dt-muted;
+}
+
+.dolitmd-counters__items {
   display: flex;
+}
+
+// A counter: its figure, its name, the amount of the invoicing. A thin line between two counters, none around the one
+// chosen
+body#mainbody a.dolitmd-counter {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
   flex-direction: column;
-  gap: 8px;
-  margin: 6px 0 12px;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: #1f2937;
+  text-decoration: none;
+  transition: background .15s ease;
 
-  .saturne-list-presets {
-    align-items: center;
-    margin: 0;
+  & + .dolitmd-counter::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 0;
+    width: 1px;
+    background: $dt-line;
+  }
+
+  &.is-active::before,
+  &.is-active + .dolitmd-counter::before,
+  &:hover::before,
+  &:hover + .dolitmd-counter::before {
+    display: none;
+  }
+
+  &:hover {
+    background: #f1f5f9;
+  }
+
+  &.is-active {
+    background: $dt-blue-soft;
+
+    .dolitmd-counter__value,
+    .dolitmd-counter__label,
+    .dolitmd-counter__amount {
+      color: $dt-blue;
+    }
+  }
+
+  &.is-alert {
+    .dolitmd-counter__value,
+    .dolitmd-counter__label {
+      color: $dt-late;
+    }
+  }
+
+  &.is-zero .dolitmd-counter__value {
+    color: #cbd5e1;
+  }
+
+  // The picto of « Late » only while there are late ones
+  &[data-counter-alert]:not(.is-alert) .dolitmd-counter__label i {
+    display: none;
   }
 }
 
-// Name of each row of quick filters, before its chips: a column of the same width on every row, its picto of a fixed
-// width, so that the chips of the three rows start at the same place
-.dolitmd-list-filters-label {
+.dolitmd-counter__value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.dolitmd-counter__label,
+.dolitmd-counter__amount {
+  overflow: hidden;
+  font-size: 12.5px;
+  color: $dt-muted;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dolitmd-counter__label i {
+  margin-right: 4px;
+}
+
+.dolitmd-counter__amount {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+// Menus of the period and of the person: drawn in the banner, shown once put next to the title of the list
+// (js/modules/tmd.js)
+.dolitmd-list-banner .dolitmd-list-menus {
+  display: none;
+}
+
+// After the title of the list, in a cell of their own (js/modules/tmd.js): one under the other when the row lacks room,
+// the number of lines and the export staying on theirs
+.dolitmd-list-menus {
   display: inline-flex;
-  flex: 0 0 84px;
-  align-items: center;
-  gap: 6px;
-  width: 84px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #6b7280;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 4px 6px;
+  vertical-align: middle;
+}
 
-  &[title] {
-    cursor: help;
+.dolitmd-list-title td.col-right {
+  white-space: nowrap;
+}
+
+// A menu: a select2 (js/modules/tmd.js), framed as the counters. Chosen: white still, its frame and its text in blue
+body#mainbody .dolitmd-menu {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+
+  .select2-container--default .select2-selection--single {
+    display: flex !important;
+    align-items: center;
+    height: 34px !important;
+    padding: 0 30px 0 12px !important;
+    background: #fff !important;
+    border: 1px solid $dt-line !important;
+    border-radius: 8px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05) !important;
   }
 
-  i {
-    width: 14px;
-    text-align: center;
+  // The picto or the photo and the name centred on the height of the frame (on the line, the photo sank)
+  .select2-selection__rendered {
+    display: flex !important;
+    align-items: center;
+    height: 32px;
+    padding: 0 !important;
+    font-size: 13px;
+    line-height: normal !important;
+    color: #1f2937 !important;
+  }
+
+  .select2-selection__arrow {
+    top: 0 !important;
+    right: 8px !important;
+    height: 32px !important;
+  }
+
+  &.is-set {
+    .select2-container--default .select2-selection--single {
+      border-color: $dt-blue-border !important;
+    }
+
+    .select2-selection__rendered,
+    .select2-selection__rendered span,
+    .dolitmd-menu__icon {
+      color: $dt-blue !important;
+    }
   }
 }
 
-// Cards of the states: a plain thin border all around, no coloured stripe on the left (Saturne draws one); the colour
-// of the state is carried by the tile of the picto only
-body#mainbody .dolitmd-list-banner .saturne-kpi-cards .saturne-kpi-card {
-  border-left-width: 1px;
-  border-left-color: #e2e8f0;
+// A choice: its picto or the photo of the person, then its name
+.dolitmd-menu__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.dolitmd-menu__icon {
+  width: 14px;
+  font-size: 12px;
+  text-align: center;
+  color: $dt-muted;
+}
+
+.dolitmd-menu__option .dolitmd-avatar {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.dolitmd-menu__option .dolitmd-avatar--all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef2f6;
+  font-size: 10px;
+  color: $dt-muted;
+}
+
+// The list of a menu: white, as wide as its choices (eldy opens every list 300px wide on the grey of the page), the
+// choice hovered in grey, the one chosen in blue (eldy whitens the spans of the choice hovered, the theme fills it in blue)
+body#mainbody .select2-container--open .select2-dropdown.dolitmd-menu-dropdown {
+  min-width: 0 !important;
+  overflow: hidden;
+  background: #fff !important;
+  border: 1px solid $dt-line !important;
+  border-radius: 8px !important;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .14) !important;
+
+  .select2-results__option {
+    padding: 7px 12px !important;
+    font-size: 13px;
+    color: #1f2937 !important;
+    background: #fff !important;
+  }
+
+  .select2-results__option--highlighted[aria-selected],
+  .select2-results__option--highlighted[aria-selected] span {
+    color: #1f2937 !important;
+  }
+
+  .select2-results__option--highlighted[aria-selected] {
+    background: #f1f5f9 !important;
+  }
+
+  .select2-results__option[aria-selected="true"],
+  .select2-results__option[aria-selected="true"] span {
+    font-weight: 600;
+    color: $dt-blue !important;
+  }
+
+  .select2-results__option[aria-selected="true"] {
+    background: $dt-blue-soft !important;
+  }
 }
 
 // Column « Follow-up »: the three pictos side by side
@@ -276,41 +486,6 @@ body#mainbody .div-table-responsive select.dolitmd-state {
     color: #1f2937;
     font-weight: 400;
   }
-}
-
-// Card « Late » above the list: red, as the danger tokens of the theme (the theme has no red card)
-body#mainbody .saturne-kpi-card.saturne-kpi-card-red {
-  .saturne-kpi-card-icon {
-    background: var(--saturne-danger-soft, #fee2e2);
-    color: var(--saturne-danger, #dc2626);
-  }
-
-  .saturne-kpi-card-value {
-    color: var(--saturne-danger, #dc2626);
-  }
-}
-
-// Card « Subcontracted » above the list: violet (neither Saturne nor the theme has such a card)
-body#mainbody .saturne-kpi-card.saturne-kpi-card-purple .saturne-kpi-card-icon {
-  background: $dt-subcontracted-soft;
-  color: $dt-subcontracted;
-}
-
-// Card « Erroneous request » above the list: brown, as its badge
-body#mainbody .saturne-kpi-card.saturne-kpi-card-brown .saturne-kpi-card-icon {
-  background: $dt-erroneous-soft;
-  color: $dt-erroneous;
-}
-
-// Cards « To invoice » and « Paid » above the list: orange and teal (neither Saturne nor the theme has such a card)
-body#mainbody .saturne-kpi-card.saturne-kpi-card-orange .saturne-kpi-card-icon {
-  background: $dt-to-invoice-soft;
-  color: $dt-to-invoice;
-}
-
-body#mainbody .saturne-kpi-card.saturne-kpi-card-teal .saturne-kpi-card-icon {
-  background: $dt-paid-soft;
-  color: $dt-paid;
 }
 
 // Done by the subcontractor (column « Done by », card): violet, its name in the tooltip in the list

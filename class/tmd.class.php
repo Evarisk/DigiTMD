@@ -1894,6 +1894,157 @@ class Tmd extends SaturneObject
     }
 
     /**
+     * SQL of the person of a request: who did it (« Done by »), else the user its ticket is assigned to
+     *
+     * @param  string $alias Alias of the table of the requests
+     * @return string
+     */
+    public function personSqlExpression(string $alias = 't'): string
+    {
+        return 'COALESCE(NULLIF(' . $alias . '.fk_user_done, 0), (SELECT tk.fk_user_assign FROM ' . $this->db->prefix() . 'ticket AS tk WHERE tk.rowid = ' . $alias . '.fk_ticket))';
+    }
+
+    /**
+     * Condition on the person of the requests (personSqlExpression()), empty for everyone
+     *
+     * @param  int    $userId Id of the user, 0 for everyone
+     * @param  string $alias  Alias of the table of the requests
+     * @return string         SQL starting with AND, or empty
+     */
+    public function personSql(int $userId, string $alias = 't'): string
+    {
+        return $userId > 0 ? ' AND ' . $this->personSqlExpression($alias) . ' = ' . $userId : '';
+    }
+
+    /**
+     * Users who are the person of at least one request (personSqlExpression()), for the menus « Person » of the list
+     * and of the statistics
+     *
+     * @return array<int,User> Id => user, by full name
+     */
+    public function persons(): array
+    {
+        global $langs;
+
+        require_once DOL_DOCUMENT_ROOT . '/user/class/user.class.php';
+
+        $rows    = $this->db->getRows('SELECT DISTINCT ' . $this->personSqlExpression() . ' AS person FROM ' . $this->db->prefix() . $this->table_element . ' AS t'
+            . ' WHERE t.entity IN (' . getEntity($this->element) . ') AND t.status >= 0 LIMIT 500');
+        $persons = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $userId = (int) $row->person;
+            $person = new User($this->db);
+            if ($userId > 0 && $person->fetch($userId) > 0) {
+                $persons[$userId] = $person;
+            }
+        }
+        uasort($persons, static fn (User $a, User $b): int => strnatcasecmp($a->getFullName($langs), $b->getFullName($langs)));
+
+        return $persons;
+    }
+
+    /**
+     * Counters above the list and the amounts excluding tax of its invoicing, over the requests of the filters of its
+     * context (dolitmd_list_context(): period of reception, person, category). A request on an invoice weighs its share
+     * of it (total excluding tax by its number of requests); a request done on no invoice yet, the price of the service
+     * of the setup for its thirdparty
+     *
+     * @param  array{start:int|null,end:int|null,person:int,category:string|null} $context Filters of the context
+     * @return array{counts:array<string,int>,amounts:array<string,float>}
+     */
+    public function bannerFigures(array $context): array
+    {
+        $prefix = $this->db->prefix();
+        $where  = ' WHERE t.entity IN (' . getEntity($this->element) . ') AND t.status >= 0' . $this->personSql((int) ($context['person'] ?? 0));
+        if (!empty($context['start'])) {
+            $where .= " AND t.date_mail >= '" . $this->db->idate($context['start']) . "'";
+        }
+        if (!empty($context['end'])) {
+            $where .= " AND t.date_mail <= '" . $this->db->idate($context['end']) . "'";
+        }
+        if (!empty($context['category'])) {
+            $where .= " AND t.category = '" . $this->db->escape($context['category']) . "'";
+        }
+
+        $share = 'CASE WHEN f.rowid IS NULL OR n.nb IS NULL THEN 0 ELSE f.total_ht / n.nb END';
+        $late  = 't.status NOT IN (' . implode(',', self::STATES_ASIDE) . ') AND t.done = 0 AND t.subcontracted = 0 AND t.date_due IS NOT NULL'
+            . " AND t.date_due < '" . $this->db->idate(dol_get_first_hour(dol_now())) . "'";
+        $toInvoice = 't.status = ' . self::STATUS_DONE . ' AND t.invoiced IN (' . self::INVOICE_NONE . ', ' . self::INVOICE_DRAFT . ')';
+        $invoiced  = 't.invoiced IN (' . self::INVOICE_ISSUED . ', ' . self::INVOICE_LEGACY . ')';
+        $obj = $this->db->getRow('SELECT COUNT(t.rowid) AS nb_all,'
+            . ' SUM(CASE WHEN ' . $late . ' THEN 1 ELSE 0 END) AS nb_late,'
+            . ' SUM(CASE WHEN t.status = ' . self::STATUS_PENDING . ' THEN 1 ELSE 0 END) AS nb_pending,'
+            . ' SUM(CASE WHEN t.status = ' . self::STATUS_DONE . ' THEN 1 ELSE 0 END) AS nb_done,'
+            . ' SUM(CASE WHEN t.status = ' . self::STATUS_ERRONEOUS . ' THEN 1 ELSE 0 END) AS nb_erroneous,'
+            . ' SUM(CASE WHEN t.subcontracted = 1 THEN 1 ELSE 0 END) AS nb_subcontracted,'
+            . ' SUM(CASE WHEN ' . $toInvoice . ' THEN 1 ELSE 0 END) AS nb_to_invoice,'
+            . ' SUM(CASE WHEN ' . $toInvoice . ' THEN ' . $share . ' ELSE 0 END) AS amount_to_invoice,'
+            . ' SUM(CASE WHEN t.invoiced = ' . self::INVOICE_DRAFT . ' THEN 1 ELSE 0 END) AS nb_draft,'
+            . ' SUM(CASE WHEN t.invoiced = ' . self::INVOICE_DRAFT . ' THEN ' . $share . ' ELSE 0 END) AS amount_draft,'
+            . ' SUM(CASE WHEN ' . $invoiced . ' THEN 1 ELSE 0 END) AS nb_invoiced,'
+            . ' SUM(CASE WHEN ' . $invoiced . ' THEN ' . $share . ' ELSE 0 END) AS amount_invoiced,'
+            . ' SUM(CASE WHEN t.invoiced = ' . self::INVOICE_PAID . ' THEN 1 ELSE 0 END) AS nb_paid,'
+            . ' SUM(CASE WHEN t.invoiced = ' . self::INVOICE_PAID . ' THEN ' . $share . ' ELSE 0 END) AS amount_paid'
+            . ' FROM ' . $prefix . $this->table_element . ' AS t'
+            . ' LEFT JOIN ' . $prefix . 'facture AS f ON f.rowid = t.fk_facture'
+            // Requests of each invoice, whatever their state: the invoice is shared among all of them
+            . ' LEFT JOIN (SELECT fk_facture, COUNT(rowid) AS nb FROM ' . $prefix . $this->table_element . ' WHERE fk_facture > 0 GROUP BY fk_facture) AS n ON n.fk_facture = t.fk_facture'
+            . $where);
+
+        $counts  = [];
+        $amounts = [];
+        foreach (['all', 'late', 'pending', 'done', 'erroneous', 'subcontracted', 'to_invoice', 'draft', 'invoiced', 'paid'] as $key) {
+            $counts[lcfirst(str_replace('_', '', ucwords($key, '_')))] = is_object($obj) ? (int) $obj->{'nb_' . $key} : 0;
+        }
+        foreach (['to_invoice', 'draft', 'invoiced', 'paid'] as $key) {
+            $amounts[lcfirst(str_replace('_', '', ucwords($key, '_')))] = is_object($obj) ? (float) $obj->{'amount_' . $key} : 0.0;
+        }
+        $amounts['toInvoice'] += $this->uninvoicedAmount($where);
+
+        return ['counts' => $counts, 'amounts' => $amounts];
+    }
+
+    /**
+     * Amount excluding tax the requests done on no invoice yet would be invoiced: the price of the service of the setup
+     * for the thirdparty of each, as « Create the invoices » takes it (its base price without thirdparty)
+     *
+     * @param  string $where Conditions on the requests (alias t), starting with WHERE
+     * @return float
+     */
+    protected function uninvoicedAmount(string $where): float
+    {
+        global $mysoc;
+
+        $productId = getDolGlobalInt('DOLITMD_INVOICE_PRODUCT');
+        if ($productId <= 0) {
+            return 0.0;
+        }
+        $rows = $this->db->getRows('SELECT t.fk_soc, COUNT(t.rowid) AS nb FROM ' . $this->db->prefix() . $this->table_element . ' AS t' . $where
+            . ' AND t.status = ' . self::STATUS_DONE . ' AND t.invoiced = ' . self::INVOICE_NONE . ' GROUP BY t.fk_soc LIMIT 1000');
+        if (empty($rows)) {
+            return 0.0;
+        }
+
+        require_once DOL_DOCUMENT_ROOT . '/product/class/product.class.php';
+        require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
+        $product = new Product($this->db);
+        if ($product->fetch($productId) <= 0) {
+            return 0.0;
+        }
+        $amount = 0.0;
+        foreach ($rows as $row) {
+            $price      = (float) $product->price;
+            $thirdparty = new Societe($this->db);
+            if ((int) $row->fk_soc > 0 && $thirdparty->fetch((int) $row->fk_soc) > 0) {
+                $price = (float) ($product->getSellPrice($mysoc, $thirdparty)['pu_ht'] ?? $price);
+            }
+            $amount += $price * (int) $row->nb;
+        }
+
+        return $amount;
+    }
+
+    /**
      * Request already made for a mail
      *
      * @param  string $messageId Message-ID of the mail

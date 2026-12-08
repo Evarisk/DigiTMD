@@ -32,6 +32,7 @@ if (file_exists('../../dolitmd.main.inc.php')) {
 
 // Load DoliTMD libraries
 require_once __DIR__ . '/../../class/tmdstats.class.php';
+require_once __DIR__ . '/../../lib/dolitmd.lib.php';
 
 // Global variables definitions
 global $db, $hookmanager, $langs, $user;
@@ -41,6 +42,7 @@ saturne_load_langs();
 
 // Get parameters
 $period = GETPOST('period', 'aZ09');
+$person = max(0, GETPOSTINT('person'));
 
 $hookmanager->initHooks(['tmdstats', 'globalcard']);
 
@@ -55,7 +57,19 @@ saturne_check_access($user->hasRight('dolitmd', 'tmd', 'read'));
 if (isModEnabled('invoice')) {
     Tmd::refreshInvoiceStates($db);
 }
-$stats = (new TmdStats($db))->load((string) $period);
+$stats = (new TmdStats($db))->load((string) $period, $person);
+
+// Menu « Person »: everyone, then each user who is the person of a request; the period chosen stays
+$statsUrl      = static fn (array $query): string => $_SERVER['PHP_SELF'] . '?' . http_build_query(['mainmenu' => 'dolitmd', 'leftmenu' => 'tmd_stats'] + $query);
+$personOptions = [['value' => 0, 'label' => $langs->transnoentities('TmdPersonAll'), 'url' => $statsUrl(['period' => $stats['period']]), 'selected' => $stats['person'] === 0, 'html' => dolitmd_person_option_html(null, $langs->transnoentities('TmdPersonAll'))]];
+foreach ((new Tmd($db))->persons() as $userId => $personUser) {
+    $personOptions[] = ['value' => $userId, 'label' => $personUser->getFullName($langs), 'url' => $statsUrl(['period' => $stats['period'], 'person' => $userId]), 'selected' => $stats['person'] === $userId, 'html' => dolitmd_person_option_html($personUser)];
+}
+// Each period keeps the person chosen
+$periodUrls = [];
+foreach (TmdStats::PERIODS as $periodKey) {
+    $periodUrls[$periodKey] = $statsUrl(['period' => $periodKey] + ($stats['person'] > 0 ? ['person' => $stats['person']] : []));
+}
 
 $title   = $langs->trans('TmdStats');
 $helpUrl = 'FR:Module_DoliTMD';

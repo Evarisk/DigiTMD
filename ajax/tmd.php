@@ -277,19 +277,11 @@ if ($result <= 0) {
 }
 
 $object->fetch($id);
-$counts = $object->countByStatus();
-$follow = $object->countFollowUp();
+// The counters above the list, over the period, the person and the category it shows (sent again by the list)
+$figures = $object->bannerFigures(dolitmd_list_context());
 dolitmd_ajax_reply(200, [
-    'counts'   => [
-        'late'          => $object->countLate(),
-        'pending'       => $counts[Tmd::STATUS_PENDING],
-        'erroneous'     => $counts[Tmd::STATUS_ERRONEOUS],
-        'done'          => $counts[Tmd::STATUS_DONE],
-        'subcontracted' => $follow['subcontracted'],
-        'toInvoice'     => $follow['toInvoice'],
-        'invoiced'      => $follow['invoiced'],
-        'paid'          => $follow['paid'],
-    ],
+    'counts'   => $figures['counts'],
+    'amounts'  => array_map('dolitmd_amount_excl_tax', $figures['amounts']),
     'success'  => true,
     'field'    => $action == 'set_state' ? 'status' : $field,
     'id'       => (int) $object->id,
