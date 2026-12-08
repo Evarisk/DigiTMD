@@ -48,6 +48,14 @@ $stats-fills: (
   gap: 10px 16px;
 }
 
+/* Person (the menu of the list of the requests, page/_tmd.scss), then the period */
+.dolitmd-stats__filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .dolitmd-stats__range {
   display: inline-flex;
   align-items: center;
