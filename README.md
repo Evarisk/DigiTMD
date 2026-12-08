@@ -102,7 +102,7 @@ Le module doit être désactivé puis réactivé après la mise à jour (context
 Chaque demande reçoit une échéance : date de réception plus le délai de la configuration (15 jours par défaut,
 0 = pas d'échéance, modifiable sur la fiche). Une demande saisie à la main après coup (date de réception passée) part
 du jour de sa saisie : elle n'est pas en retard dès son enregistrement. Une demande pas faite, ni sous-traitée, dont
-l'échéance est passée est **en retard** : badge rouge dans la liste et sur la fiche, carte et filtre rapide « En retard ».
+l'échéance est passée est **en retard** : badge rouge dans la liste et sur la fiche, compteur « En retard » au-dessus de la liste.
 
 ### Sous-traitance
 
@@ -217,13 +217,17 @@ colonne Tiers ; colonnes Facturation, Sous-traitant, N° de document du sous-tra
   l'annule, sans mail ; remise En attente (et pas sous-traitée), elle le rouvre. La facture n'y touche pas.
 - **Actions de masse** : Créer les factures, Passer à Fait, Remettre en attente, Passer en demande erronée, Passer en
   sous-traitance, Retirer la sous-traitance (avec confirmation), Fusionner, export, suppression.
-- Au-dessus : les cartes En retard, En attente, Fait, Sous-traitées, À facturer (faites, facture pas encore validée),
-  Facturées, Payées, Erronées (mises à jour en direct), puis les filtres rapides : l'état, le suivi (Sous-traitées,
-  À facturer, Facture en brouillon, Facturées, Payées), la période.
-- **Période de réception** : sous les filtres d'état et de suivi, Toutes les dates, Ce mois-ci, Mois dernier, Ce
-  trimestre, Trimestre dernier, Cette année, Année dernière, sur la date de réception de la demande (une demande saisie à
-  la main est reçue le jour de sa saisie). Ils se combinent avec l'état et le suivi (« À facturer » du mois dernier) et
-  restent au tri et au changement de page ; les dates choisies s'affichent dans le filtre de la colonne « Reçue le ».
+- Au-dessus : deux blocs de compteurs, chacun un filtre (cliqué de nouveau, il est retiré) et mis à jour en direct.
+  **Traitement** : Toutes, En retard (en rouge), En attente, Fait, Erronées. **Facturation** : Sous-traitées, À facturer
+  (faites, facture pas encore validée), En brouillon, Facturées, Payées, avec leur montant HT : la part de chaque
+  facture partagée entre ses demandes, et pour « À facturer » le prix du service de la configuration (pour le tiers)
+  des demandes faites sans facture.
+- **Période de réception** et **Personne** : deux menus à côté du titre de la liste. Période : Toutes les dates, Ce
+  mois-ci, Mois dernier, Ce trimestre, Trimestre dernier, Cette année, Année dernière, sur la date de réception de la
+  demande (une demande saisie à la main est reçue le jour de sa saisie) ; les dates choisies s'affichent dans le filtre
+  de la colonne « Reçue le ». Personne : qui a fait la demande (« Faite par »), sinon la personne à qui son ticket est
+  attribué. Les compteurs suivent la période, la personne et la catégorie choisies ; tout se combine (« À facturer » du
+  mois dernier pour une personne) et reste au tri, au changement de page et à l'export.
 
 Un expéditeur inconnu (aucun tiers ni contact n'a son adresse) est rattaché au tiers de ses demandes précédentes, sinon
 au seul tiers dont l'adresse ou les contacts sont de son domaine d'entreprise (jamais gmail & co) ; plusieurs tiers du
@@ -234,7 +238,8 @@ Une demande peut aussi être saisie à la main (Nouvelle demande TMD).
 ### Statistiques TMD
 
 Menu DoliTMD → Statistiques TMD, dans le design de la page d'accueil de ReedCRM. Période : mois, trimestre ou année en
-cours (le mois par défaut), comparée à la période précédente au même avancement.
+cours (le mois par défaut), comparée à la période précédente au même avancement. Menu **Personne** : toute la page ne
+compte plus que ses demandes (qui l'a faite, sinon à qui son ticket est attribué), et chaque lien vers la liste la garde.
 
 - **Chiffres clés** (chaque tuile ouvre la liste derrière son chiffre) : demandes reçues (date du mail, dont en
   sous-traitance, erronées à part), demandes traitées (passées à Fait, délai moyen et médian du mail à Fait), part
