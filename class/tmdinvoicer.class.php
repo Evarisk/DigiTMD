@@ -221,7 +221,7 @@ class TmdInvoicer
 
     /**
      * Number of a request for the customer: the one of the subcontractor (PB00xx), else the reference of the request.
-     * « Request number » on its line of its own, the head of the request in the line grouped
+     * The first line of a request on a line of its own, the head of the request in the line grouped
      *
      * @param  Tmd    $tmd Request
      * @return string
@@ -233,7 +233,7 @@ class TmdInvoicer
 
     /**
      * Number of the document of the request (nomeref ID: X1674387, EV00001699), else the name of its document read
-     * before it was apart. « Reference of the document » on its line of its own, « Cde » in the line grouped
+     * before it was apart. « Cde » in the line grouped
      *
      * @param  Tmd    $tmd Request
      * @return string
@@ -244,9 +244,31 @@ class TmdInvoicer
     }
 
     /**
-     * A request on a line of its own, one information per line: its number (requestNumber(), in bold), the reference
-     * of its document (documentNumber()), its type (mode), its destination, its date (of processing: « done on »), its
-     * requester. A part unknown is left out
+     * Name of the document of a request, as nomeref names it (« PB8 ADR ALLEMAGNE X1234567 »): the one read on its
+     * document, else made of its type (mode), its destination and the number of its document
+     *
+     * @param  Tmd    $tmd Request
+     * @return string
+     */
+    public function documentName(Tmd $tmd): string
+    {
+        if (trim((string) $tmd->software_ref) !== '') {
+            return trim((string) $tmd->software_ref);
+        }
+
+        return implode(' ', array_filter([(string) Tmd::normalizeCategory($tmd->category), trim((string) $tmd->destination), trim((string) $tmd->doc_ref)], static fn (string $part): bool => $part !== ''));
+    }
+
+    /**
+     * A request on a line of its own, one information per line, each one with its label:
+     *
+     *     N° de demande : TMD2611-0042
+     *     Document : PB8 ADR ALLEMAGNE X1234567
+     *     Date : 07/12/2026
+     *     Demandeur : demandeur@client.example
+     *
+     * Its number (requestNumber(), in bold), the name of its document (documentName()), its date (of processing:
+     * « done on »), its requester. A part unknown is left out
      *
      * @param  Tmd    $tmd Request
      * @return string      HTML, a few lines
@@ -258,9 +280,7 @@ class TmdInvoicer
         $done  = $this->time($tmd->date_done);
         $parts = [
             'TmdInvoiceRequestNumber' => '<strong>' . dol_escape_htmltag($this->requestNumber($tmd)) . '</strong>',
-            'TmdInvoiceDocumentRef'   => dol_escape_htmltag($this->documentNumber($tmd)),
-            'TmdInvoiceType'          => dol_escape_htmltag((string) Tmd::normalizeCategory($tmd->category)),
-            'TmdInvoiceDestination'   => dol_escape_htmltag(trim((string) $tmd->destination)),
+            'TmdInvoiceDocument'      => dol_escape_htmltag($this->documentName($tmd)),
             'TmdInvoiceDate'          => $done > 0 ? dol_print_date($done, 'day') : '',
             'TmdInvoiceRequester'     => dol_escape_htmltag(trim((string) $tmd->email_from)),
         ];
