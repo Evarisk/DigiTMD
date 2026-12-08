@@ -1894,14 +1894,17 @@ class Tmd extends SaturneObject
     }
 
     /**
-     * SQL of the person of a request: who did it (« Done by »), else the user its ticket is assigned to
+     * SQL of the person of a request: who did it (« Done by »), else the user its ticket is assigned to. A request
+     * subcontracted has none: the subcontractor did it (its « Done by » shows the subcontractor), never the one its
+     * ticket is assigned to
      *
      * @param  string $alias Alias of the table of the requests
      * @return string
      */
     public function personSqlExpression(string $alias = 't'): string
     {
-        return 'COALESCE(NULLIF(' . $alias . '.fk_user_done, 0), (SELECT tk.fk_user_assign FROM ' . $this->db->prefix() . 'ticket AS tk WHERE tk.rowid = ' . $alias . '.fk_ticket))';
+        return 'CASE WHEN ' . $alias . '.subcontracted = 1 THEN NULL'
+            . ' ELSE COALESCE(NULLIF(' . $alias . '.fk_user_done, 0), (SELECT tk.fk_user_assign FROM ' . $this->db->prefix() . 'ticket AS tk WHERE tk.rowid = ' . $alias . '.fk_ticket)) END';
     }
 
     /**
@@ -1947,7 +1950,7 @@ class Tmd extends SaturneObject
      * Counters above the list and the amounts excluding tax of its invoicing, over the requests of the filters of its
      * context (dolitmd_list_context(): period of reception, person, category). A request on an invoice weighs its share
      * of it (total excluding tax by its number of requests); a request done on no invoice yet, the price of the service
-     * of the setup for its thirdparty
+     * of the setup for its thirdparty; a request subcontracted, the cost of its subcontracting (none typed: nothing)
      *
      * @param  array{start:int|null,end:int|null,person:int,category:string|null} $context Filters of the context
      * @return array{counts:array<string,int>,amounts:array<string,float>}
@@ -1977,6 +1980,7 @@ class Tmd extends SaturneObject
             . ' SUM(CASE WHEN t.status = ' . self::STATUS_DONE . ' THEN 1 ELSE 0 END) AS nb_done,'
             . ' SUM(CASE WHEN t.status = ' . self::STATUS_ERRONEOUS . ' THEN 1 ELSE 0 END) AS nb_erroneous,'
             . ' SUM(CASE WHEN t.subcontracted = 1 THEN 1 ELSE 0 END) AS nb_subcontracted,'
+            . ' SUM(CASE WHEN t.subcontracted = 1 THEN COALESCE(t.subcontractor_cost, 0) ELSE 0 END) AS amount_subcontracted,'
             . ' SUM(CASE WHEN ' . $toInvoice . ' THEN 1 ELSE 0 END) AS nb_to_invoice,'
             . ' SUM(CASE WHEN ' . $toInvoice . ' THEN ' . $share . ' ELSE 0 END) AS amount_to_invoice,'
             . ' SUM(CASE WHEN t.invoiced = ' . self::INVOICE_DRAFT . ' THEN 1 ELSE 0 END) AS nb_draft,'
@@ -1996,7 +2000,7 @@ class Tmd extends SaturneObject
         foreach (['all', 'late', 'pending', 'done', 'erroneous', 'subcontracted', 'to_invoice', 'draft', 'invoiced', 'paid'] as $key) {
             $counts[lcfirst(str_replace('_', '', ucwords($key, '_')))] = is_object($obj) ? (int) $obj->{'nb_' . $key} : 0;
         }
-        foreach (['to_invoice', 'draft', 'invoiced', 'paid'] as $key) {
+        foreach (['subcontracted', 'to_invoice', 'draft', 'invoiced', 'paid'] as $key) {
             $amounts[lcfirst(str_replace('_', '', ucwords($key, '_')))] = is_object($obj) ? (float) $obj->{'amount_' . $key} : 0.0;
         }
         $amounts['toInvoice'] += $this->uninvoicedAmount($where);
