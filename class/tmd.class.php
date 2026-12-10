@@ -82,7 +82,8 @@ class Tmd extends SaturneObject
     /**
      * The state of the work only, given by the tick done: pending, done, or erroneous when chosen so (a mail that is no
      * request: greyed in the list, never late nor invoiced, its ticket cancelled). The subcontracting (a tick and the
-     * subcontractor) and the invoicing (read on the invoice) are apart: a request may be subcontracted, done and paid
+     * subcontractor) and the invoicing (read on the invoice) are apart: a request may be subcontracted, done and paid.
+     * A request subcontracted becomes done by default (stampFlags()), its state may be changed afterwards
      */
     public const STATUS_DELETED   = -1;
     public const STATUS_PENDING   = 0;
@@ -406,6 +407,11 @@ class Tmd extends SaturneObject
      * @var float|string|null Cost of the subcontracting
      */
     public $subcontractor_cost;
+
+    /**
+     * @var bool State chosen (applyState()) until the next save: kept, even when the request is subcontracted at once
+     */
+    protected bool $stateChosen = false;
 
     /**
      * @var string|null Order number of the customer (nomeref ID, « Cde » on the invoice)
@@ -963,7 +969,8 @@ class Tmd extends SaturneObject
     }
 
     /**
-     * Tick or untick done or subcontracted, then save: each one alone (invoiced is read on the invoice, never ticked)
+     * Tick or untick done or subcontracted, then save (invoiced is read on the invoice, never ticked). Subcontracted
+     * ticked: done too, by default (stampFlags()); unticked, done stays as it is
      *
      * @param  User   $user  User ticking
      * @param  string $field done or subcontracted
@@ -1527,7 +1534,8 @@ class Tmd extends SaturneObject
         if (!array_key_exists($state, self::STATE_LABELS)) {
             return false;
         }
-        $this->done = $state === self::STATUS_DONE ? 1 : 0;
+        $this->done        = $state === self::STATUS_DONE ? 1 : 0;
+        $this->stateChosen = true;
         if ((int) $this->status !== self::STATUS_DELETED) {
             $this->status = $state;
         }
@@ -1727,7 +1735,8 @@ class Tmd extends SaturneObject
 
     /**
      * State from the tick done, and who ticked it and when (kept while ticked, cleared when unticked). A request
-     * subcontracted is done by its subcontractor: never by the one who ticks it. Invoiced is left to the invoice
+     * subcontracted is done by its subcontractor: never by the one who ticks it; it becomes done by default when it is
+     * subcontracted. Invoiced is left to the invoice
      *
      * @param  User        $user   User saving
      * @param  object|null $before Ticks saved in the database (null on creation)
@@ -1739,6 +1748,13 @@ class Tmd extends SaturneObject
         $this->subcontracted = empty($this->subcontracted) ? 0 : 1;
         $this->invoiced      = array_key_exists((int) $this->invoiced, self::INVOICE_LABELS) ? (int) $this->invoiced : self::INVOICE_NONE;
         $wasDone             = $before !== null && !empty($before->done);
+        // Subcontracted now: done by default (nothing left to do here), unless its state is chosen with it, or it is
+        // erroneous. Only then: set back to pending afterwards, it stays so
+        $subcontractedNow = $this->subcontracted && ($before === null || empty($before->subcontracted));
+        if ($subcontractedNow && !$this->stateChosen && !in_array((int) $this->status, self::STATES_ASIDE, true)) {
+            $this->done = 1;
+        }
+        $this->stateChosen = false;
         // A date typed on the card, or given on creation (request typed by hand afterwards): the day the request was
         // really done (the DGD sent), kept. Ticked now without one: stamped now
         $savedDate = $before !== null && !empty($before->date_done) ? (int) $this->db->jdate($before->date_done) : 0;

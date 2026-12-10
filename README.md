@@ -109,9 +109,10 @@ l'échéance est passée est **en retard** : badge rouge dans la liste et sur la
 Une information à part de l'état et de la facturation : une demande peut être sous-traitée, faite et facturée. Case
 **Sous-traitance** (picto violet de la colonne Suivi, action de masse, fiche), avec le **sous-traitant** (tiers
 fournisseur), le **n° de document du sous-traitant** (PB00xx, en tête de la ligne de facture) et le **coût** : de quoi
-rapprocher la facture du sous-traitant de la refacturation. Cochée, la demande reprend le sous-traitant et le coût de la dernière demande sous-traitée s'ils sont
-vides ; elle n'est jamais en retard, son ticket est fermé, et « Faite par » montre le sous-traitant, jamais la personne
-qui a coché Fait.
+rapprocher la facture du sous-traitant de la refacturation. Cochée, la demande passe à **Fait** par défaut (remise En
+attente ensuite, elle y reste ; une demande erronée le reste) et reprend le sous-traitant et le coût de la dernière
+demande sous-traitée s'ils sont vides ; elle n'est jamais en retard, son ticket est fermé, et « Faite par » montre le
+sous-traitant, jamais la personne qui a coché Fait.
 
 ### Facturation
 
@@ -191,8 +192,8 @@ colonne Tiers ; colonnes Facturation, Sous-traitant, N° de document du sous-tra
 - **État** (En attente, Fait, Demande erronée) : l'avancement seul, choisi directement dans la liste, aux couleurs de son
   badge. **Demande erronée** : un mail qui n'est pas une demande ; grisée dans la liste, jamais en retard ni facturée,
   son ticket est annulé ; sur sa page de suivi, le client la voit « Clôturée ».
-- **Suivi** : trois pictos, Fait et Sous-traitance changés d'un clic, chacun seul ; Facturation lue sur la facture
-  (rouge non facturée, ambre brouillon, bleu facturée, vert d'eau payée), suivie du lien vers la facture.
+- **Suivi** : trois pictos, Fait et Sous-traitance changés d'un clic (Sous-traitance coche aussi Fait) ; Facturation lue
+  sur la facture (rouge non facturée, ambre brouillon, bleu facturée, vert d'eau payée), suivie du lien vers la facture.
 - **Faite par** : qui a fait la demande, c'est-à-dire qui a envoyé « demande traitée » depuis la fiche ; sans ce mail,
   qui a coché Fait ; le sous-traitant d'une demande sous-traitée. Jamais la personne assignée au ticket en tant que telle.
 - **N° de commande, Bon de commande, Destination** : repris sur la facture (Cde, réf. client, destination). Le n° de

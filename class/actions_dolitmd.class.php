@@ -542,8 +542,8 @@ class ActionsDolitmd
     }
 
     /**
-     * Requests checked subcontracted or not any more, once confirmed: their state and their invoice stay as they are
-     * (the ticket of a request subcontracted now closes)
+     * Requests checked subcontracted or not any more, once confirmed: a request subcontracted now becomes done (its
+     * ticket closes); not any more, its state stays as it is. Their invoice stays as it is
      *
      * @param  int $value 1 subcontracted, 0 not any more
      * @return int        0
