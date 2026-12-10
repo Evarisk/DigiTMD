@@ -245,8 +245,9 @@ class Dolitmd extends DolibarrApi
      * Change a TMD request
      *
      * Same fields as for the creation. The state changes with « state » (pending, done, erroneous) or the tick « done »
-     * (not done: an erroneous request stays so), the subcontracting with « subcontracted » (0 or 1): the ticket of the
-     * request is closed, cancelled or opened again. The invoicing follows the invoice only: « invoiced » is refused.
+     * (not done: an erroneous request stays so), the subcontracting with « subcontracted » (0 or 1; a request
+     * subcontracted becomes done, unless « state » or « done » says otherwise): the ticket of the request is closed,
+     * cancelled or opened again. The invoicing follows the invoice only: « invoiced » is refused.
      * No mail leaves: the mail « request done » is sent by POST {id}/senddone.
      *
      * @param  int   $id           ID of the request
@@ -285,7 +286,7 @@ class Dolitmd extends DolibarrApi
      *
      * As the state chosen in the list: the ticket of the request is closed (done), cancelled (erroneous) or opened
      * again (pending, unless subcontracted). No mail leaves: the mail « request done » is sent by POST {id}/senddone.
-     * « subcontracted » ticks the subcontracting, whatever the state (as before, when it was a state).
+     * « subcontracted » ticks the subcontracting (as before, when it was a state): the request becomes done.
      *
      * Example: { "state": "done" }
      *

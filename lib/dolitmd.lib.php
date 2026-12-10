@@ -252,7 +252,7 @@ function dolitmd_mass_states(): array
 }
 
 /**
- * Mass actions of the subcontracting of the list: ticked or not, whatever the state and the invoice
+ * Mass actions of the subcontracting of the list: ticked (the requests become done) or not, whatever the invoice
  *
  * @return array<string,array{value:int,label:string,question:string,icon:string}> Code of the mass action => tick
  */
