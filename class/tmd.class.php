@@ -157,6 +157,13 @@ class Tmd extends SaturneObject
     public const CATEGORY_PICTOS = ['ADR' => 'fa-truck-moving', 'IATA' => 'fa-plane', 'IMDG' => 'fa-ship'];
 
     /**
+     * Categories done by the subcontractor: by air and by sea. A request of one of them is subcontracted on its creation
+     * (create()), so done by default, and nothing leaves to its customer: neither the mail of the new ticket, nor the
+     * acknowledgement, nor the mail of the ticket closed. The subcontractor answers him
+     */
+    public const SUBCONTRACTED_CATEGORIES = ['IATA', 'IMDG'];
+
+    /**
      * Countries of Europe (ISO 3166 codes), with the countries partly in Europe (Turkey, Russia, the Caucasus,
      * Kazakhstan): the road can go there. Any other country is reached by air or by sea, never by the ADR alone
      */
@@ -493,12 +500,16 @@ class Tmd extends SaturneObject
                 return -1;
             }
         }
+        // Not chosen: the one the subject names, else its country (mail received, form left empty, API)
+        $this->category = self::normalizeCategory($this->category) ?? self::normalizeCategory(self::categoryFromMail((string) $this->label, ''));
+        // By air or by sea: subcontracted, unless the subcontracting is given with it (API), then done by default
+        if (self::isSubcontractedCategory($this->category) && empty($this->subcontracted) && empty($this->context['dolitmd_subcontracted_given'])) {
+            $this->subcontracted = 1;
+        }
         $this->stampFlags($user, null);
         if (empty($this->track_id)) {
             $this->track_id = self::generateTrackId();
         }
-        // Not chosen: the one the subject names, else its country (mail received, form left empty, API)
-        $this->category = self::normalizeCategory($this->category) ?? self::normalizeCategory(self::categoryFromMail((string) $this->label, ''));
 
         // Made by hand (card, API) with no mail: received today, as the statistics count it, so the filters of the list on
         // the period of reception find it too
@@ -522,7 +533,27 @@ class Tmd extends SaturneObject
         // Number of the document and destination: from the subject (« DEMANDE DGD X1671637 PANAMA ») when not given
         $this->fillDocFields();
 
-        return parent::create($user, $noTrigger);
+        $result = parent::create($user, $noTrigger);
+        // Created done, subcontracted or erroneous (by air or by sea, received by mail): its ticket is closed at once,
+        // without mail, the customer has just written. The core 24 may print warnings on closing (Ticket::listeContact)
+        if ($result > 0 && ($this->done || !empty($this->subcontracted) || in_array((int) $this->status, self::STATES_ASIDE, true))) {
+            ob_start();
+            $this->syncTicket($user, false);
+            ob_end_clean();
+        }
+
+        return $result;
+    }
+
+    /**
+     * Category done by the subcontractor (SUBCONTRACTED_CATEGORIES): by air or by sea
+     *
+     * @param  string|null $category Category of a request
+     * @return bool
+     */
+    public static function isSubcontractedCategory(?string $category): bool
+    {
+        return in_array(self::normalizeCategory($category), self::SUBCONTRACTED_CATEGORIES, true);
     }
 
     /**
@@ -938,9 +969,10 @@ class Tmd extends SaturneObject
      * stays so
      *
      * @param  User $user User changing the request
+     * @param  bool $mail False: closed or cancelled without the mails of the module Ticket (request just created)
      * @return void
      */
-    protected function syncTicket(User $user): void
+    protected function syncTicket(User $user, bool $mail = true): void
     {
         if (empty($this->fk_ticket) || !isModEnabled('ticket')) {
             return;
@@ -953,7 +985,10 @@ class Tmd extends SaturneObject
         }
         $cancel = in_array((int) $this->status, [self::STATUS_ERRONEOUS, self::STATUS_DELETED], true);
         if ($cancel || $this->done || !empty($this->subcontracted)) {
-            // Closing sends the mails of the module Ticket: from the sender of DoliTMD
+            // Closing sends the mails of the module Ticket (from the sender of DoliTMD), unless they are not wanted
+            if (!$mail) {
+                $ticket->context['disableticketemail'] = 1;
+            }
             require_once __DIR__ . '/tmdmailer.class.php';
             $result = TmdMailer::withTicketSender(static function () use ($ticket, $user, $cancel) {
                 return $ticket->close($user, $cancel ? 1 : 0);
