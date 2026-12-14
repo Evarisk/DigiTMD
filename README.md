@@ -114,6 +114,11 @@ attente ensuite, elle y reste ; une demande erronée le reste) et reprend le sou
 demande sous-traitée s'ils sont vides ; elle n'est jamais en retard, son ticket est fermé, et « Faite par » montre le
 sous-traitant, jamais la personne qui a coché Fait.
 
+Une demande **IATA ou IMDG** (aérien, maritime) est sous-traitée dès sa création (mail reçu, fiche, API sauf si
+« subcontracted » est donné) : elle passe à Fait, son ticket est fermé sans mail et **aucun mail ne part vers le
+client**, ni « Nouveau ticket » du module Ticket, ni accusé de réception. Le sous-traitant lui répond. Une catégorie
+trouvée ou changée après la création ne touche pas à la sous-traitance.
+
 ### Facturation
 
 La facturation d'une demande se lit **uniquement sur sa facture**, elle ne se coche jamais : Non facturée, Facture en
@@ -169,7 +174,7 @@ Désactivés par défaut, activés un par un dans la configuration, écrits à p
 Modèles, type « Demandes TMD ») et envoyés depuis l'adresse d'expédition de la configuration (voir plus bas) :
 
 - **Accusé de réception** au client à la réception (référence du ticket, échéance, lien de sa page de suivi), dans la
-  conversation de son mail ;
+  conversation de son mail ; jamais pour une demande IATA ou IMDG, sous-traitée dès sa réception ;
 - **Demande traitée** au client quand la demande passe à Fait, avec le lien de sa page de suivi ;
 - **Rappel des retards**, chaque matin, à chaque personne assignée au ticket.
 
@@ -213,7 +218,8 @@ colonne Tiers ; colonnes Facturation, Sous-traitant, N° de document du sous-tra
   tâche planifiée.
 - **Ticket** : une demande qui passe à Fait ou en Sous-traitance ferme son ticket (résolu : le sous-traitant répond au
   client, la boîte TMD en copie, et sa réponse arrive quand même dans le fil) ; une demande erronée ou supprimée
-  l'annule, sans mail ; remise En attente (et pas sous-traitée), elle le rouvre. La facture n'y touche pas.
+  l'annule, sans mail ; remise En attente (et pas sous-traitée), elle le rouvre. Créée faite, sous-traitée (IATA,
+  IMDG) ou erronée, elle le ferme dès sa création, sans mail. La facture n'y touche pas.
 - **Actions de masse** : Créer les factures, Passer à Fait, Remettre en attente, Passer en demande erronée, Passer en
   sous-traitance, Retirer la sous-traitance (avec confirmation), Fusionner, export, suppression.
 - Au-dessus : deux blocs de compteurs, chacun un filtre (cliqué de nouveau, il est retiré) et mis à jour en direct.
