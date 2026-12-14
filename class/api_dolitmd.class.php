@@ -206,7 +206,8 @@ class Dolitmd extends DolibarrApi
      * The reference, the tracking number and the deadline (date of the mail plus the delay of the setup) are given by
      * DoliTMD. Fields: label (mandatory), category (ADR, IATA or IMDG; not given: the one the label names), ref_ext,
      * date_mail, date_due, fk_soc, fk_socpeople, software_ref (nomeref ID), email_from, fk_ticket. Dates as a timestamp
-     * or « YYYY-MM-DD HH:MM:SS ».
+     * or « YYYY-MM-DD HH:MM:SS ». A request by air or by sea (IATA, IMDG) is subcontracted, so done, and its ticket
+     * closed without mail, unless « subcontracted » is given (0 too).
      *
      * Example: { "label": "DEMANDE ADR X1650956 ROUMANIE", "fk_soc": 12, "email_from": "client@example.com" }
      *
@@ -233,6 +234,10 @@ class Dolitmd extends DolibarrApi
         $state = $this->stateOf($request_data);
         if ($state !== null) {
             $this->tmd->applyState($state);
+        }
+        // « subcontracted » given (0 too): it wins over the category, by air or by sea
+        if (array_key_exists('subcontracted', $request_data)) {
+            $this->tmd->context['dolitmd_subcontracted_given'] = 1;
         }
         if ($this->tmd->create(DolibarrApiAccess::$user) <= 0) {
             throw new RestException(500, 'Error creating the TMD request', array_merge([$this->tmd->error], (array) $this->tmd->errors));

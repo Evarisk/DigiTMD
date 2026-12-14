@@ -241,9 +241,14 @@ class TmdMailHandler
             $socId = $this->guessThirdparty($sender);
         }
 
+        // ADR, IATA or IMDG: named by the subject, else by the text of the mail. By air or by sea, the request is
+        // subcontracted (Tmd::create()): no mail to the customer, the subcontractor answers him
+        $category = Tmd::categoryFromMail($subject, $this->bodyText($message, (string) $row->snippet));
+        $notify   = !Tmd::isSubcontractedCategory($category);
+
         $this->db->begin();
 
-        $ticket = $this->createTicket($row, $message, $subject, $sender, $socId, $contactId, $dateMail, $author);
+        $ticket = $this->createTicket($row, $message, $subject, $sender, $socId, $contactId, $dateMail, $author, $notify);
         if ($ticket === null) {
             $this->db->rollback();
             return null;
@@ -251,8 +256,7 @@ class TmdMailHandler
 
         $tmd               = new Tmd($this->db);
         $tmd->label        = dol_trunc($subject, 255, 'right', 'UTF-8', 1);
-        // ADR, IATA or IMDG: named by the subject, else by the text of the mail
-        $tmd->category     = Tmd::categoryFromMail($subject, (string) $ticket->message);
+        $tmd->category     = $category;
         $tmd->fk_soc       = $socId > 0 ? $socId : null;
         $tmd->fk_socpeople = $contactId > 0 ? $contactId : null;
         $tmd->fk_ticket    = $ticket->id;
@@ -281,7 +285,7 @@ class TmdMailHandler
                 $this->addCopiedContacts($ticket, $row, $message, $mailbox, $author);
             }
         }
-        if ($ack) {
+        if ($ack && empty($tmd->subcontracted)) {
             require_once __DIR__ . '/tmdmailer.class.php';
             (new TmdMailer($this->db))->sendAck($tmd, $author);
         }
@@ -1097,9 +1101,10 @@ class TmdMailHandler
      * @param  int                   $contactId Contact
      * @param  int                   $dateMail  Date of the mail
      * @param  User                  $author    User creating
+     * @param  bool                  $notify    False: never the mail « New ticket » to the customer (request by air or by sea)
      * @return Ticket|null
      */
-    protected function createTicket(object $row, $message, string $subject, string $sender, int $socId, int $contactId, int $dateMail, User $author): ?Ticket
+    protected function createTicket(object $row, $message, string $subject, string $sender, int $socId, int $contactId, int $dateMail, User $author, bool $notify = true): ?Ticket
     {
         global $conf, $langs;
 
@@ -1126,7 +1131,7 @@ class TmdMailHandler
         $ticket->email_msgid    = (string) $row->message_id;
         $ticket->email_date     = $dateMail;
         $ticket->entity         = $conf->entity;
-        $ticket->notify_tiers_at_create = getDolGlobalInt('TICKET_CHECK_NOTIFY_THIRDPARTY_AT_CREATION');
+        $ticket->notify_tiers_at_create = $notify ? getDolGlobalInt('TICKET_CHECK_NOTIFY_THIRDPARTY_AT_CREATION') : 0;
 
         // Several people: the first one is « Assigned to » of the ticket, all of them are its support users (tab Contacts)
         $assignees = self::assignUserIds($this->db);
