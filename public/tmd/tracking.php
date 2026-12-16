@@ -63,6 +63,7 @@ if (file_exists('../../dolitmd.main.inc.php')) {
 // Load DoliTMD libraries
 require_once __DIR__ . '/../../class/tmd.class.php';
 require_once __DIR__ . '/../../class/tmdmailhandler.class.php';
+require_once __DIR__ . '/../../class/tmdpublicrequest.class.php';
 
 // Global variables definitions
 global $conf, $db, $hookmanager, $langs, $mysoc;
@@ -77,6 +78,7 @@ if (!isModEnabled('dolitmd')) {
 
 // Get parameters
 $trackId = GETPOSTISARRAY('track_id') ? '' : trim(GETPOST('track_id', 'alphanohtml')); // An array comes from no form of the page
+$sent    = GETPOSTINT('sent') > 0; // Just sent from the public form (public/tmd/request.php)
 
 // Initialize technical objects
 $object = new Tmd($db);
@@ -88,6 +90,8 @@ $hookmanager->initHooks(['tmdpublictracking']);
 // One answer for a number unknown, mistyped or of a deleted request: nothing tells them apart
 $found = $trackId !== '' && $object->fetchByTrackId($trackId) > 0;
 $error = $trackId !== '' && !$found;
+// The public form, offered on the screen of the tracking number when it is switched on
+$requestUrl = TmdPublicRequest::isAvailable($db) ? dol_buildpath('/dolitmd/public/tmd/request.php', 1) . '?entity=' . ((int) $conf->entity) : '';
 // Its invoicing read on its invoice, as it is now
 if ($found && (int) $object->fk_facture > 0 && isModEnabled('invoice') && Tmd::refreshInvoiceStates($db, (int) $object->fk_facture) > 0) {
     $object->fetchByTrackId($trackId);
