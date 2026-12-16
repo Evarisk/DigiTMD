@@ -38,6 +38,7 @@ require_once __DIR__ . '/../lib/dolitmd.lib.php';
 require_once __DIR__ . '/../class/tmdmailer.class.php';
 require_once __DIR__ . '/../class/tmdmailhandler.class.php';
 require_once __DIR__ . '/../class/tmdinvoicer.class.php';
+require_once __DIR__ . '/../class/tmdpublicrequest.class.php';
 
 // Global variables definitions
 global $conf, $db, $langs, $user;
@@ -267,6 +268,26 @@ foreach (['ack' => 'TmdSetupMailAck', 'late' => 'TmdSetupMailLate'] as $mail => 
     print '<td class="center">' . ajax_constantonoff(TmdMailer::MAILS[$mail]['const']) . '</td>';
     print '</tr>';
 }
+print '</table>';
+
+// Public form of the DGD requests: off until switched on, the customers only (their address known) by default
+$requestUrl = TmdPublicRequest::publicUrl();
+print load_fiche_titre($langs->trans('TmdSetupPublicRequest'), '<a href="' . dol_escape_htmltag($requestUrl) . '" target="_blank" rel="noopener">' . img_picto('', 'globe', 'class="pictofixedwidth"') . $langs->trans('TmdSetupPublicRequestOpen') . '</a>', '');
+print '<span class="opacitymedium">' . $langs->trans('TmdSetupPublicRequestHelp') . '</span>';
+if (getDolGlobalInt('DOLITMD_PUBLIC_REQUEST') && !TmdPublicRequest::isAvailable($db)) {
+    print info_admin($langs->trans('TmdSetupPublicRequestNoAssignee'), 0, 0, 'warning');
+}
+print '<table class="noborder centpercent margintoponly">';
+print '<tr class="liste_titre"><td>' . $langs->trans('Parameters') . '</td><td>' . $langs->trans('Description') . '</td><td class="center">' . $langs->trans('Status') . '</td></tr>';
+foreach (['DOLITMD_PUBLIC_REQUEST' => 'TmdSetupPublicRequestOn', 'DOLITMD_PUBLIC_REQUEST_ANY_SENDER' => 'TmdSetupPublicRequestAnySender'] as $const => $label) {
+    print '<tr class="oddeven"><td><span class="nowraponall">' . $langs->trans($label) . '</span></td>';
+    print '<td><span class="wordbreak">' . $langs->trans($label . 'Help') . '</span></td>';
+    print '<td class="center">' . ajax_constantonoff($const) . '</td>';
+    print '</tr>';
+}
+print '<tr class="oddeven"><td><span class="nowraponall">' . $langs->trans('TmdSetupPublicRequestUrl') . '</span></td>';
+print '<td colspan="2">' . showValueWithClipboardCPButton(dol_escape_htmltag($requestUrl), 1, 'none') . '</td>';
+print '</tr>';
 print '</table>';
 
 print dol_get_fiche_end();
