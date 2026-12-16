@@ -228,9 +228,10 @@ class TmdMailHandler
      * @param  User              $author   User creating
      * @param  object|null       $mailbox  Mailbox (InboxAccount or its row): the people of the mail made contacts of the ticket
      * @param  bool              $ack      Send the acknowledgement of the setup
+     * @param  array             $fields   Known already (public form, TmdPublicRequest): category, doc_ref, order_ref, destination
      * @return Tmd|null                    Request created, null on error
      */
-    public function createRequest(object $row, $message, string $subject, string $sender, int $dateMail, User $author, ?object $mailbox, bool $ack = true): ?Tmd
+    public function createRequest(object $row, $message, string $subject, string $sender, int $dateMail, User $author, ?object $mailbox, bool $ack = true, array $fields = []): ?Tmd
     {
         global $conf;
 
@@ -242,8 +243,9 @@ class TmdMailHandler
         }
 
         // ADR, IATA or IMDG: named by the subject, else by the text of the mail. By air or by sea, the request is
-        // subcontracted (Tmd::create()): no mail to the customer, the subcontractor answers him
-        $category = Tmd::categoryFromMail($subject, $this->bodyText($message, (string) $row->snippet));
+        // subcontracted (Tmd::create()): no mail to the customer, the subcontractor answers him. Chosen on the public
+        // form: taken as it is
+        $category = Tmd::normalizeCategory($fields['category'] ?? null) ?? Tmd::categoryFromMail($subject, $this->bodyText($message, (string) $row->snippet));
         $notify   = !Tmd::isSubcontractedCategory($category);
 
         $this->db->begin();
@@ -264,6 +266,11 @@ class TmdMailHandler
         $tmd->message_id   = $messageId !== '' ? $messageId : null;
         $tmd->date_mail    = $dateMail;
         $tmd->entity       = $conf->entity;
+        foreach (['doc_ref' => 32, 'order_ref' => 64, 'destination' => 128] as $field => $length) {
+            if (trim((string) ($fields[$field] ?? '')) !== '') {
+                $tmd->$field = dol_trunc(trim((string) $fields[$field]), $length, 'right', 'UTF-8', 1);
+            }
+        }
         if ($tmd->create($author) <= 0) {
             $this->error  = $tmd->error;
             $this->errors = array_merge($this->errors, $tmd->errors);
