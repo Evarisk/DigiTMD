@@ -41,3 +41,8 @@ UPDATE llx_dolitmd_tmd SET subcontracted = 1, status = 1, done = 1, date_done = 
 UPDATE llx_dolitmd_tmd SET status = 1 WHERE status = 2;
 -- Ticked « invoiced » by hand, without invoice: kept invoiced (4), never invoiced again
 UPDATE llx_dolitmd_tmd SET invoiced = 4 WHERE invoiced = 1 AND (fk_facture IS NULL OR fk_facture = 0);
+
+-- Mails of the card (« message to the customer », « request done »): the words of closing with the name of the company
+-- removed, the signature of the identity of Inbox that sends ends them. Only the line as the module wrote it: the rest of
+-- the template, and a line changed by hand, kept
+UPDATE llx_c_email_templates SET content = REPLACE(content, '<p>Cordialement,<br>__MYCOMPANY_NAME__</p>', '') WHERE type_template = 'dolitmd_tmd' AND label IN ('(TmdMailMessageTemplate)', '(TmdMailDoneTemplate)') AND INSTR(content, '<p>Cordialement,<br>__MYCOMPANY_NAME__</p>') > 0;
