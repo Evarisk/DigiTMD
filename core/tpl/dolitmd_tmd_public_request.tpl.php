@@ -18,11 +18,13 @@
 /**
  * \file    core/tpl/dolitmd_tmd_public_request.tpl.php
  * \ingroup dolitmd
- * \brief   Public form of a DGD request: the requester, the shipment, the consignee, the goods (one line each, added
- *          by js/modules/publicrequest.js), the files. Unavailable: a word and the address to write to
+ * \brief   Public form of a DGD request: the requester, the request (kind, site, number), the addresses (shipper and
+ *          consignee), the products (one line per reference) and their safety data sheets, the pallets, the pictures. The fields
+ *          a line or a choice does not need are hidden by js/modules/publicrequest.js. Unavailable: a word and the
+ *          address to write to
  *
  * Rendered by public/tmd/request.php (inherits its scope).
- * Expects: $available, $values, $errors, $countries, $contact, $conf, $langs, $mysoc
+ * Expects: $available, $request, $values, $errors, $countries, $contact, $conf, $langs, $mysoc
  */
 
 // Logo of the company, as on the tracking page; its name when the logo is missing on the disk
@@ -36,6 +38,7 @@ foreach ([!empty($mysoc->logo_small) ? 'logos/thumbs/' . $mysoc->logo_small : ''
 }
 $companyName = (string) ($mysoc->name ?? '');
 $entityId    = (int) $conf->entity;
+$accept      = '.' . implode(',.', TmdPublicRequest::FILE_EXTENSIONS);
 
 // Message of a field in error, under it
 $err = static function (string $key) use ($errors): string {
@@ -47,38 +50,121 @@ $bad = static function (string $key) use ($errors): string {
 $val = static function (string $key) use ($values): string {
     return dol_escape_htmltag((string) ($values[$key] ?? ''));
 };
-
-// One line of goods; index '__index__' for the model the script copies
-$goodsLine = static function ($index, array $item) use ($langs, $err, $bad): string {
-    $name = static function (string $key) use ($index): string {
-        return 'goods[' . $index . '][' . $key . ']';
-    };
-    $value = static function (string $key) use ($item): string {
-        return dol_escape_htmltag((string) ($item[$key] ?? ''));
-    };
-    $packagings = '<option value="">' . $langs->trans('TmdPublicRequestChoose') . '</option>';
-    foreach (TmdPublicRequest::PACKAGINGS as $code) {
-        $packagings .= '<option value="' . $code . '"' . (($item['packaging'] ?? '') === $code ? ' selected' : '') . '>' . $langs->trans('TmdPublicPackaging' . $code) . '</option>';
+$label = static function (string $key, bool $required = false) use ($langs): string {
+    return '<span class="dolitmd-request__label">' . $langs->trans($key) . ($required ? ' <em>*</em>' : '') . '</span>';
+};
+$options = static function (array $codes, string $prefix, string $selected, bool $choose = true) use ($langs): string {
+    $out = $choose ? '<option value="">' . $langs->trans('TmdPublicRequestChoose') . '</option>' : '';
+    foreach ($codes as $code) {
+        $out .= '<option value="' . $code . '"' . ($selected === $code ? ' selected' : '') . '>' . $langs->trans($prefix . $code) . '</option>';
     }
-    $out  = '<div class="dolitmd-request__goods-line" data-goods-line>';
-    $out .= '<div class="dolitmd-request__goods-head"><span class="dolitmd-request__goods-number">' . $langs->trans('TmdPublicRequestGoodsLine') . ' <span data-goods-number>' . (is_int($index) ? $index + 1 : 1) . '</span></span>';
-    $out .= '<button type="button" class="dolitmd-request__remove" data-goods-remove title="' . dol_escape_htmltag($langs->trans('Delete')) . '"><i class="fas fa-trash-alt"></i></button></div>';
-    $out .= '<div class="dolitmd-request__grid dolitmd-request__grid--goods">';
-    $out .= '<label class="dolitmd-request__field' . $bad('goods_' . $index . '_un') . '"><span class="dolitmd-request__label">' . $langs->trans('TmdPublicRequestUn') . ' <em>*</em></span>';
-    $out .= '<span class="dolitmd-request__prefixed"><span class="dolitmd-request__prefix">UN</span><input type="text" name="' . $name('un') . '" value="' . $value('un') . '" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="3480" required></span>' . $err('goods_' . $index . '_un') . '</label>';
-    $out .= '<label class="dolitmd-request__field dolitmd-request__field--wide"><span class="dolitmd-request__label">' . $langs->trans('TmdPublicRequestProduct') . '</span>';
-    $out .= '<input type="text" name="' . $name('product') . '" value="' . $value('product') . '" maxlength="128" placeholder="' . dol_escape_htmltag($langs->trans('TmdPublicRequestProductPlaceholder')) . '"></label>';
-    $out .= '<label class="dolitmd-request__field' . $bad('goods_' . $index . '_packages') . '"><span class="dolitmd-request__label">' . $langs->trans('TmdPublicRequestPackages') . ' <em>*</em></span>';
-    $out .= '<input type="number" name="' . $name('packages') . '" value="' . $value('packages') . '" min="1" step="1" required>' . $err('goods_' . $index . '_packages') . '</label>';
-    $out .= '<label class="dolitmd-request__field"><span class="dolitmd-request__label">' . $langs->trans('TmdPublicRequestPackaging') . '</span><select name="' . $name('packaging') . '">' . $packagings . '</select></label>';
-    $out .= '<label class="dolitmd-request__field' . $bad('goods_' . $index . '_weight') . '"><span class="dolitmd-request__label">' . $langs->trans('TmdPublicRequestWeight') . ' <em>*</em></span>';
-    $out .= '<span class="dolitmd-request__prefixed dolitmd-request__prefixed--after"><input type="text" name="' . $name('weight') . '" value="' . $value('weight') . '" inputmode="decimal" required><span class="dolitmd-request__prefix">kg</span></span>' . $err('goods_' . $index . '_weight') . '</label>';
-    $out .= '<label class="dolitmd-request__field' . $bad('goods_' . $index . '_energy') . '"><span class="dolitmd-request__label">' . $langs->trans('TmdPublicRequestEnergy') . '</span>';
-    $out .= '<span class="dolitmd-request__prefixed dolitmd-request__prefixed--after"><input type="text" name="' . $name('energy') . '" value="' . $value('energy') . '" inputmode="decimal"><span class="dolitmd-request__prefix">Wh</span></span>' . $err('goods_' . $index . '_energy') . '</label>';
+    return $out;
+};
+
+// An address typed: shipper or consignee. The addresses already used in this browser offered above it
+$partyBlock = static function (string $party) use ($values, $countries, $langs, $err, $bad, $label): string {
+    $p    = $values[$party];
+    $name = static function (string $field) use ($party): string {
+        return $party . '[' . $field . ']';
+    };
+    $value = static function (string $field) use ($p): string {
+        return dol_escape_htmltag((string) ($p[$field] ?? ''));
+    };
+    $country = '<option value="">' . $langs->trans('TmdPublicRequestChoose') . '</option>';
+    foreach ($countries as $countryId => $countryLabel) {
+        $country .= '<option value="' . (int) $countryId . '"' . ((int) $p['country'] === (int) $countryId ? ' selected' : '') . '>' . dol_escape_htmltag($countryLabel) . '</option>';
+    }
+    $out  = '<div class="dolitmd-request__party" data-party="' . $party . '">';
+    $out .= '<div class="dolitmd-request__party-head"><span class="dolitmd-request__party-title">' . $langs->trans($party === 'shipper' ? 'TmdPublicRequestShipper' : 'TmdPublicRequestConsignee') . '</span>';
+    $out .= '<select class="dolitmd-request__book" data-address-book hidden><option value="">' . $langs->trans('TmdPublicRequestAddressBook') . '</option></select></div>';
+    $out .= '<div class="dolitmd-request__grid">';
+    $out .= '<label class="dolitmd-request__field dolitmd-request__field--full' . $bad($party . '_name') . '">' . $label('TmdPublicRequestCompanyName', true);
+    $out .= '<input type="text" name="' . $name('name') . '" value="' . $value('name') . '" maxlength="128" required data-party-field="name">' . $err($party . '_name') . '</label>';
+    $out .= '<label class="dolitmd-request__field dolitmd-request__field--full' . $bad($party . '_address') . '">' . $label('TmdPublicRequestAddress', true);
+    $out .= '<input type="text" name="' . $name('address') . '" value="' . $value('address') . '" maxlength="255" required data-party-field="address">' . $err($party . '_address') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $bad($party . '_zip') . '">' . $label('TmdPublicRequestZip', true);
+    $out .= '<input type="text" name="' . $name('zip') . '" value="' . $value('zip') . '" maxlength="16" required data-party-field="zip">' . $err($party . '_zip') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $bad($party . '_town') . '">' . $label('TmdPublicRequestTown', true);
+    $out .= '<input type="text" name="' . $name('town') . '" value="' . $value('town') . '" maxlength="64" required data-party-field="town">' . $err($party . '_town') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $bad($party . '_country') . '">' . $label('TmdPublicRequestCountry', true);
+    $out .= '<select name="' . $name('country') . '" required data-party-field="country"' . ($party === 'consignee' ? ' data-destination' : '') . '>' . $country . '</select>' . $err($party . '_country') . '</label>';
+    $out .= '<label class="dolitmd-request__field">' . $label('TmdPublicRequestPhone');
+    $out .= '<input type="tel" name="' . $name('phone') . '" value="' . $value('phone') . '" maxlength="40" data-party-field="phone"></label>';
     $out .= '</div></div>';
 
     return $out;
 };
+
+// One product line; key '__key__' for the model the script copies
+$goodsLine = static function ($key, array $item) use ($langs, $err, $bad, $label, $options, $accept): string {
+    $item  = $item + TmdPublicRequest::emptyLine();
+    $name  = static function (string $field) use ($key): string {
+        return 'goods[' . $key . '][' . $field . ']';
+    };
+    $value = static function (string $field) use ($item): string {
+        return dol_escape_htmltag((string) ($item[$field] ?? ''));
+    };
+    $e = static function (string $field) use ($key, $err): string {
+        return $err('goods_' . $key . '_' . $field);
+    };
+    $b = static function (string $field) use ($key, $bad): string {
+        return $bad('goods_' . $key . '_' . $field);
+    };
+    $type  = TmdPublicRequest::batteryType($item);
+    $units = ' data-unit-ion="Wh" data-unit-metal="g"';
+
+    $out  = '<div class="dolitmd-request__goods-line" data-goods-line data-key="' . $key . '">';
+    $out .= '<div class="dolitmd-request__goods-head"><span class="dolitmd-request__goods-number">' . $langs->trans('TmdPublicRequestGoodsLine') . ' <span data-goods-number>1</span></span>';
+    $out .= '<button type="button" class="dolitmd-request__remove" data-goods-remove title="' . dol_escape_htmltag($langs->trans('Delete')) . '"><i class="fas fa-trash-alt"></i></button></div>';
+
+    $out .= '<div class="dolitmd-request__grid dolitmd-request__grid--goods">';
+    $out .= '<label class="dolitmd-request__field' . $b('ref') . '">' . $label('TmdPublicRequestProduct', true);
+    $out .= '<input type="text" name="' . $name('ref') . '" value="' . $value('ref') . '" maxlength="64" required autocapitalize="characters" data-line-ref>' . $e('ref') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $b('un') . '">' . $label('TmdPublicRequestUn', true);
+    $out .= '<span class="dolitmd-request__prefixed"><span class="dolitmd-request__prefix">UN</span><input type="text" name="' . $name('un') . '" value="' . $value('un') . '" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" list="dolitmd-un-list" required data-line-un></span><span class="dolitmd-request__help">' . $langs->trans('TmdPublicRequestUnHelp') . '</span>' . $e('un') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $b('kind') . '" data-battery-only' . ($type === '' ? ' hidden' : '') . '>' . $label('TmdPublicRequestBatteryKind', true);
+    $out .= '<select name="' . $name('kind') . '" required>' . $options(TmdPublicRequest::BATTERY_KINDS, 'TmdPublicBattery', $item['kind'], false) . '</select>' . $e('kind') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $b('energy') . '" data-battery-only' . ($type === '' ? ' hidden' : '') . '>';
+    $out .= '<span class="dolitmd-request__label"><span data-energy-label data-label-ion="' . dol_escape_htmltag($langs->trans('TmdPublicRequestEnergy')) . '" data-label-metal="' . dol_escape_htmltag($langs->trans('TmdPublicRequestLithium')) . '">' . $langs->trans($type === 'metal' ? 'TmdPublicRequestLithium' : 'TmdPublicRequestEnergy') . '</span> <em>*</em></span>';
+    $out .= '<span class="dolitmd-request__prefixed dolitmd-request__prefixed--after"><input type="text" name="' . $name('energy') . '" value="' . $value('energy') . '" inputmode="decimal" required data-line-energy><span class="dolitmd-request__prefix" data-energy-unit' . $units . '>' . ($type === 'metal' ? 'g' : 'Wh') . '</span></span>' . $e('energy') . '</label>';
+    $out .= '</div>';
+
+    // Contained in an equipment or packed with it: UN 3481 and 3091 only
+    $equipment = in_array($item['un'], TmdPublicRequest::EQUIPMENT_UN, true);
+    $out .= '<div class="dolitmd-request__choice' . $b('packing') . '" data-equipment-only' . ($equipment ? '' : ' hidden') . '>';
+    foreach (['in', 'with'] as $packing) {
+        $out .= '<label class="dolitmd-request__check"><input type="radio" name="' . $name('packing') . '" value="' . $packing . '"' . ($item['packing'] === $packing ? ' checked' : '') . ' required> <span>' . $langs->trans('TmdPublicRequestPacking' . ucfirst($packing)) . '</span></label>';
+    }
+    $out .= $e('packing') . '</div>';
+
+    $out .= '<div class="dolitmd-request__grid dolitmd-request__grid--goods">';
+    $out .= '<label class="dolitmd-request__field' . $b('per_package') . '">' . $label('TmdPublicRequestPerPackage', true);
+    $out .= '<input type="number" name="' . $name('per_package') . '" value="' . $value('per_package') . '" min="1" step="1" required data-line-per-package>' . $e('per_package') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $b('packages') . '">' . $label('TmdPublicRequestPackages', true);
+    $out .= '<input type="number" name="' . $name('packages') . '" value="' . $value('packages') . '" min="1" step="1" required data-line-packages>' . $e('packages') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $b('net') . '">' . $label('TmdPublicRequestNet', true);
+    $out .= '<span class="dolitmd-request__prefixed dolitmd-request__prefixed--after"><input type="text" name="' . $name('net') . '" value="' . $value('net') . '" inputmode="decimal" required data-line-net><span class="dolitmd-request__prefix">kg</span></span>' . $e('net') . '</label>';
+    $out .= '<label class="dolitmd-request__field' . $b('gross') . '">' . $label('TmdPublicRequestGross');
+    $out .= '<span class="dolitmd-request__prefixed dolitmd-request__prefixed--after"><input type="text" name="' . $name('gross') . '" value="' . $value('gross') . '" inputmode="decimal" data-line-gross placeholder="' . dol_escape_htmltag($langs->trans('TmdPublicRequestGrossPlaceholder')) . '"><span class="dolitmd-request__prefix">kg</span></span>' . $e('gross') . '</label>';
+    $out .= '</div>';
+
+    $out .= '<div class="dolitmd-request__grid dolitmd-request__grid--goods">';
+    $out .= '<label class="dolitmd-request__field' . $b('packaging') . '">' . $label('TmdPublicRequestPackaging');
+    $out .= '<select name="' . $name('packaging') . '">' . $options(TmdPublicRequest::PACKAGINGS, 'TmdPublicPackaging', $item['packaging']) . '</select>' . $e('packaging') . '</label>';
+    $out .= '</div>';
+
+    $out .= '<div class="dolitmd-request__specials"><span class="dolitmd-request__help">' . $langs->trans('TmdPublicRequestSpecialAsk') . '</span>';
+    foreach (TmdPublicRequest::SPECIALS as $special) {
+        $out .= '<label class="dolitmd-request__check"><input type="checkbox" name="' . $name('special') . '[]" value="' . $special . '"' . (in_array($special, $item['special'], true) ? ' checked' : '') . '> <span>' . $langs->trans('TmdPublicSpecial' . $special) . '</span></label>';
+    }
+    $out .= '</div>';
+    $out .= '<p class="dolitmd-request__sp188" data-sp188 hidden></p>';
+    $out .= '<ul class="dolitmd-request__line-warns" data-line-warns hidden></ul></div>';
+
+    return $out;
+};
+
+$kindLabels = ['shipment' => 'fa-truck-loading', 'pickup' => 'fa-dolly'];
 ?>
 <div class="dolitmd-public dolitmd-request">
     <div class="dolitmd-public__brand">
@@ -108,7 +194,15 @@ $goodsLine = static function ($index, array $item) use ($langs, $err, $bad): str
             </div>
         <?php endif; ?>
 
-        <form class="dolitmd-request__form" method="POST" action="<?php echo dol_escape_htmltag($_SERVER['PHP_SELF']); ?>" enctype="multipart/form-data" data-dolitmd-request>
+        <form class="dolitmd-request__form" method="POST" action="<?php echo dol_escape_htmltag($_SERVER['PHP_SELF']); ?>" enctype="multipart/form-data" data-dolitmd-request
+              data-europe="<?php echo dol_escape_htmltag(json_encode($request->europeIds())); ?>"
+              data-reference-url="<?php echo dol_escape_htmltag(dol_buildpath('/dolitmd/public/tmd/reference.php', 1) . '?entity=' . $entityId); ?>"
+              data-max-article="<?php echo TmdPublicRequest::MAX_KG_PER_ARTICLE; ?>"
+              data-sp188="<?php echo dol_escape_htmltag(json_encode(['limits' => TmdPublicRequest::SP188_LIMITS, 'package_un' => TmdPublicRequest::SP188_PACKAGE_UN, 'package_kg' => TmdPublicRequest::SP188_MAX_PACKAGE_KG, 'yes' => $langs->trans('TmdPublicRequestSp188Yes'), 'energy' => $langs->trans('TmdPublicRequestSp188NoEnergy', '%s'), 'special' => $langs->trans('TmdPublicRequestSp188NoSpecial'), 'weight' => $langs->trans('TmdPublicRequestSp188NoWeight', TmdPublicRequest::SP188_MAX_PACKAGE_KG)])); ?>"
+              data-text-energy="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestUsualEnergy', '%s')); ?>"
+              data-text-heavy="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestHeavy', '%s')); ?>"
+              data-text-gross-less="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestBadGross')); ?>"
+              data-text-gross-equal="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestGrossEqual')); ?>">
             <input type="hidden" name="token" value="<?php echo newToken(); ?>">
             <input type="hidden" name="action" value="send">
             <input type="hidden" name="entity" value="<?php echo $entityId; ?>">
@@ -117,70 +211,67 @@ $goodsLine = static function ($index, array $item) use ($langs, $err, $bad): str
             <div class="dolitmd-request__trap" aria-hidden="true">
                 <label>Website <input type="text" name="website" value="" tabindex="-1" autocomplete="off"></label>
             </div>
+            <datalist id="dolitmd-un-list">
+                <?php foreach (array_keys(TmdPublicRequest::BATTERY_UN) as $un) : ?>
+                    <option value="<?php echo $un; ?>"><?php echo $langs->trans('TmdPublicRequestUn' . $un); ?></option>
+                <?php endforeach; ?>
+            </datalist>
 
             <fieldset class="dolitmd-request__section">
                 <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">1</span><?php echo $langs->trans('TmdPublicRequestYou'); ?></legend>
                 <div class="dolitmd-request__grid">
-                    <label class="dolitmd-request__field<?php echo $bad('name'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestName'); ?> <em>*</em></span>
+                    <label class="dolitmd-request__field<?php echo $bad('name'); ?>"><?php echo $label('TmdPublicRequestName', true); ?>
                         <input type="text" name="name" value="<?php echo $val('name'); ?>" maxlength="128" autocomplete="name" required data-remember><?php echo $err('name'); ?></label>
-                    <label class="dolitmd-request__field<?php echo $bad('company'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestCompany'); ?></span>
-                        <input type="text" name="company" value="<?php echo $val('company'); ?>" maxlength="128" autocomplete="organization" placeholder="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestCompanyPlaceholder')); ?>" data-remember></label>
-                    <label class="dolitmd-request__field<?php echo $bad('email'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestEmail'); ?> <em>*</em></span>
+                    <label class="dolitmd-request__field"><?php echo $label('TmdPublicRequestCompany'); ?>
+                        <input type="text" name="company" value="<?php echo $val('company'); ?>" maxlength="128" autocomplete="organization" data-remember></label>
+                    <label class="dolitmd-request__field<?php echo $bad('email'); ?>"><?php echo $label('TmdPublicRequestEmail', true); ?>
                         <input type="email" name="email" value="<?php echo $val('email'); ?>" maxlength="255" autocomplete="email" required data-remember><?php echo $err('email'); ?>
                         <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestEmailHelp'); ?></span></label>
-                    <label class="dolitmd-request__field"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestPhone'); ?></span>
+                    <label class="dolitmd-request__field"><?php echo $label('TmdPublicRequestPhone'); ?>
                         <input type="tel" name="phone" value="<?php echo $val('phone'); ?>" maxlength="40" autocomplete="tel" data-remember></label>
                 </div>
             </fieldset>
 
             <fieldset class="dolitmd-request__section">
-                <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">2</span><?php echo $langs->trans('TmdPublicRequestShipment'); ?></legend>
-                <span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestTransport'); ?> <em>*</em></span>
-                <div class="dolitmd-request__transports" role="radiogroup">
-                    <?php foreach (['road' => 'fa-truck', 'air' => 'fa-plane', 'sea' => 'fa-ship'] as $transport => $icon) : ?>
-                        <label class="dolitmd-request__transport">
-                            <input type="radio" name="transport" value="<?php echo $transport; ?>"<?php echo $values['transport'] === $transport ? ' checked' : ''; ?> required data-transport>
-                            <span class="dolitmd-request__transport-card">
+                <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">2</span><?php echo $langs->trans('TmdPublicRequestRequest'); ?></legend>
+                <?php echo $label('TmdPublicRequestKind', true); ?>
+                <div class="dolitmd-request__cards" role="radiogroup">
+                    <?php foreach ($kindLabels as $kind => $icon) : ?>
+                        <label class="dolitmd-request__card">
+                            <input type="radio" name="kind" value="<?php echo $kind; ?>"<?php echo $values['kind'] === $kind ? ' checked' : ''; ?> required data-kind>
+                            <span class="dolitmd-request__card-body">
                                 <i class="fas <?php echo $icon; ?>"></i>
-                                <span class="dolitmd-request__transport-name"><?php echo $langs->trans('TmdPublicRequestTransport' . ucfirst($transport)); ?></span>
+                                <span class="dolitmd-request__card-name"><?php echo $langs->trans('TmdPublicRequestKind' . ucfirst($kind)); ?></span>
+                                <span class="dolitmd-request__card-help"><?php echo $langs->trans('TmdPublicRequestKind' . ucfirst($kind) . 'Help'); ?></span>
                             </span>
                         </label>
                     <?php endforeach; ?>
                 </div>
-                <?php echo $err('transport'); ?>
-                <p class="dolitmd-request__info" data-transport-info<?php echo $values['transport'] === 'road' ? ' hidden' : ''; ?>><i class="fas fa-info-circle"></i><?php echo $langs->trans('TmdPublicRequestSubcontractedInfo'); ?></p>
+                <?php echo $err('kind'); ?>
 
                 <div class="dolitmd-request__grid">
-                    <label class="dolitmd-request__field<?php echo $bad('doc_ref'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdDocRef'); ?> <em>*</em></span>
-                        <input type="text" name="doc_ref" value="<?php echo $val('doc_ref'); ?>" maxlength="32" placeholder="X1719063" autocapitalize="characters" required><?php echo $err('doc_ref'); ?></label>
-                    <label class="dolitmd-request__field"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdOrderRef'); ?></span>
-                        <input type="text" name="order_ref" value="<?php echo $val('order_ref'); ?>" maxlength="64">
-                        <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestOrderRefHelp'); ?></span></label>
-                    <label class="dolitmd-request__field"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestEndCustomer'); ?></span>
-                        <input type="text" name="end_customer" value="<?php echo $val('end_customer'); ?>" maxlength="128" placeholder="ELECTRA"></label>
-                    <label class="dolitmd-request__field<?php echo $bad('pickup_date'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestPickupDate'); ?></span>
-                        <input type="date" name="pickup_date" value="<?php echo $val('pickup_date'); ?>" min="<?php echo dol_print_date(dol_now(), '%Y-%m-%d'); ?>"><?php echo $err('pickup_date'); ?></label>
+                    <label class="dolitmd-request__field"><?php echo $label('TmdPublicRequestSite'); ?>
+                        <input type="text" name="site" value="<?php echo $val('site'); ?>" maxlength="16" autocapitalize="characters" data-remember>
+                        <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestSiteHelp'); ?></span></label>
+                    <label class="dolitmd-request__field<?php echo $bad('doc_ref'); ?>"><?php echo $label('TmdPublicRequestDocRef', true); ?>
+                        <input type="text" name="doc_ref" value="<?php echo $val('doc_ref'); ?>" maxlength="32" placeholder="X1234567" autocapitalize="characters" required><?php echo $err('doc_ref'); ?></label>
+                    <label class="dolitmd-request__field"><?php echo $label('TmdPublicRequestEndCustomer'); ?>
+                        <input type="text" name="end_customer" value="<?php echo $val('end_customer'); ?>" maxlength="128">
+                        <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestEndCustomerHelp'); ?></span></label>
                 </div>
-                <label class="dolitmd-request__check">
-                    <input type="checkbox" name="overpack" value="1"<?php echo $values['overpack'] ? ' checked' : ''; ?>>
-                    <span><strong><?php echo $langs->trans('TmdPublicRequestOverpack'); ?></strong> <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestOverpackHelp'); ?></span></span>
-                </label>
             </fieldset>
 
             <fieldset class="dolitmd-request__section">
-                <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">3</span><?php echo $langs->trans('TmdPublicRequestConsignee'); ?></legend>
-                <div class="dolitmd-request__grid">
-                    <label class="dolitmd-request__field<?php echo $bad('consignee_name'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestConsigneeName'); ?> <em>*</em></span>
-                        <input type="text" name="consignee_name" value="<?php echo $val('consignee_name'); ?>" maxlength="128" placeholder="MADRID FUENLABRADA" required><?php echo $err('consignee_name'); ?></label>
-                    <label class="dolitmd-request__field<?php echo $bad('consignee_country'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestCountry'); ?> <em>*</em></span>
-                        <select name="consignee_country" required>
-                            <option value=""><?php echo $langs->trans('TmdPublicRequestChoose'); ?></option>
-                            <?php foreach ($countries as $countryId => $countryLabel) : ?>
-                                <option value="<?php echo (int) $countryId; ?>"<?php echo (int) $values['consignee_country'] === (int) $countryId ? ' selected' : ''; ?>><?php echo dol_escape_htmltag($countryLabel); ?></option>
-                            <?php endforeach; ?>
-                        </select><?php echo $err('consignee_country'); ?></label>
-                    <label class="dolitmd-request__field dolitmd-request__field--full<?php echo $bad('consignee_address'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestConsigneeAddress'); ?> <em>*</em></span>
-                        <textarea name="consignee_address" rows="3" maxlength="1000" required placeholder="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestConsigneeAddressPlaceholder')); ?>"><?php echo $val('consignee_address'); ?></textarea><?php echo $err('consignee_address'); ?></label>
+                <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">3</span><?php echo $langs->trans('TmdPublicRequestAddresses'); ?></legend>
+                <?php echo $partyBlock('shipper'); ?>
+                <?php echo $partyBlock('consignee'); ?>
+                <div class="dolitmd-request__alert" data-outside-europe hidden>
+                    <p><i class="fas fa-globe-americas"></i><?php echo $langs->trans('TmdPublicRequestOutsideEurope'); ?></p>
+                    <div class="dolitmd-request__choice">
+                        <?php foreach (['air' => 'fa-plane', 'sea' => 'fa-ship'] as $transport => $icon) : ?>
+                            <label class="dolitmd-request__check"><input type="radio" name="transport" value="<?php echo $transport; ?>"<?php echo $values['transport'] === $transport ? ' checked' : ''; ?>> <span><i class="fas <?php echo $icon; ?>"></i> <?php echo $langs->trans('TmdPublicRequestTransport' . ucfirst($transport)); ?></span></label>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </fieldset>
 
@@ -188,25 +279,50 @@ $goodsLine = static function ($index, array $item) use ($langs, $err, $bad): str
                 <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">4</span><?php echo $langs->trans('TmdPublicRequestGoods'); ?></legend>
                 <p class="dolitmd-request__help dolitmd-request__intro-help"><?php echo $langs->trans('TmdPublicRequestGoodsHelp'); ?></p>
                 <div class="dolitmd-request__goods" data-goods-list data-goods-max="<?php echo TmdPublicRequest::MAX_GOODS; ?>">
-                    <?php foreach ($values['goods'] as $index => $item) {
-                        echo $goodsLine($index, $item);
+                    <?php foreach ($values['goods'] as $key => $item) {
+                        echo $goodsLine($key, $item);
                     } ?>
                 </div>
-                <template data-goods-template><?php echo $goodsLine('__index__', []); ?></template>
+                <template data-goods-template><?php echo $goodsLine('__key__', []); ?></template>
                 <button type="button" class="dolitmd-public__button dolitmd-public__button--light" data-goods-add><i class="fas fa-plus"></i><?php echo $langs->trans('TmdPublicRequestGoodsAdd'); ?></button>
+                <label class="dolitmd-request__field dolitmd-request__field--full dolitmd-request__sds<?php echo $bad('sds'); ?>"><?php echo $label('TmdPublicRequestSds', true); ?>
+                    <input type="file" name="sds[]" multiple required accept="<?php echo $accept; ?>" data-sds>
+                    <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestSdsHelp'); ?></span>
+                    <?php echo $err('sds'); ?></label>
             </fieldset>
 
             <fieldset class="dolitmd-request__section">
-                <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">5</span><?php echo $langs->trans('TmdPublicRequestFiles'); ?></legend>
-                <div class="dolitmd-request__grid">
-                    <label class="dolitmd-request__field dolitmd-request__drop<?php echo $bad('sds'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestSds'); ?> <em>*</em></span>
-                        <input type="file" name="sds[]" multiple required accept="<?php echo '.' . implode(',.', TmdPublicRequest::FILE_EXTENSIONS); ?>" data-file-input>
-                        <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestSdsHelp'); ?></span><?php echo $err('sds'); ?></label>
-                    <label class="dolitmd-request__field dolitmd-request__drop<?php echo $bad('others'); ?>"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestOthers'); ?></span>
-                        <input type="file" name="others[]" multiple accept="<?php echo '.' . implode(',.', TmdPublicRequest::FILE_EXTENSIONS); ?>" data-file-input>
-                        <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestOthersHelp'); ?></span><?php echo $err('others'); ?></label>
+                <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">5</span><?php echo $langs->trans('TmdPublicRequestPalletsTitle'); ?></legend>
+                <label class="dolitmd-request__check">
+                    <input type="checkbox" name="palletized" value="1"<?php echo $values['palletized'] ? ' checked' : ''; ?> data-palletized>
+                    <span><strong><?php echo $langs->trans('TmdPublicRequestPalletized'); ?></strong></span>
+                </label>
+                <div class="dolitmd-request__pallets" data-pallets-block<?php echo $values['palletized'] ? '' : ' hidden'; ?>
+                     data-split="<?php echo dol_escape_htmltag(json_encode((object) $values['split'])); ?>"
+                     data-weights="<?php echo dol_escape_htmltag(json_encode((object) $values['weights'])); ?>">
+                    <div class="dolitmd-request__grid">
+                        <label class="dolitmd-request__field<?php echo $bad('pallets'); ?>"><?php echo $label('TmdPublicRequestPalletsCount', true); ?>
+                            <input type="number" name="pallets" value="<?php echo $val('pallets'); ?>" min="1" max="<?php echo TmdPublicRequest::MAX_PALLETS; ?>" step="1" required data-pallets-count><?php echo $err('pallets'); ?></label>
+                        <label class="dolitmd-request__check dolitmd-request__check--field">
+                            <input type="checkbox" name="overpack" value="1"<?php echo $values['overpack'] ? ' checked' : ''; ?>>
+                            <span><strong><?php echo $langs->trans('TmdPublicRequestOverpack'); ?></strong><br><span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestOverpackHelp'); ?></span></span>
+                        </label>
+                    </div>
+                    <p class="dolitmd-request__help" data-split-help hidden><?php echo $langs->trans('TmdPublicRequestSplitHelp'); ?></p>
+                    <div class="dolitmd-request__split" data-split-table
+                         data-label-pallet="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestPallet', '%s')); ?>"
+                         data-label-weight="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestPalletWeight')); ?>"
+                         data-label-product="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestProduct')); ?>"></div>
+                    <p class="dolitmd-request__warn" data-split-warn hidden data-text="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestSplitWarn')); ?>"></p>
                 </div>
-                <label class="dolitmd-request__field dolitmd-request__field--full"><span class="dolitmd-request__label"><?php echo $langs->trans('TmdPublicRequestComment'); ?></span>
+            </fieldset>
+
+            <fieldset class="dolitmd-request__section">
+                <legend class="dolitmd-request__legend"><span class="dolitmd-request__step">6</span><?php echo $langs->trans('TmdPublicRequestPhotosTitle'); ?></legend>
+                <label class="dolitmd-request__field dolitmd-request__field--full<?php echo $bad('photos'); ?>"><?php echo $label('TmdPublicRequestPhotos'); ?>
+                    <input type="file" name="photos[]" multiple accept="<?php echo $accept; ?>">
+                    <span class="dolitmd-request__help"><?php echo $langs->trans('TmdPublicRequestPhotosHelp'); ?></span><?php echo $err('photos'); ?></label>
+                <label class="dolitmd-request__field dolitmd-request__field--full dolitmd-request__comment"><?php echo $label('TmdPublicRequestComment'); ?>
                     <textarea name="comment" rows="3" maxlength="5000" placeholder="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestCommentPlaceholder')); ?>"><?php echo $val('comment'); ?></textarea></label>
             </fieldset>
 

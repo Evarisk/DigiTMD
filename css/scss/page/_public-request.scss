@@ -105,7 +105,7 @@ $pr-error-bg: #fee2e2;
   }
 
   .dolitmd-request__grid--goods {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     margin-bottom: 0;
   }
 
@@ -242,15 +242,15 @@ $pr-error-bg: #fee2e2;
     border-left: 0;
   }
 
-  // Mode of transport: three cards
-  .dolitmd-request__transports {
+  // Kind of request: two cards
+  .dolitmd-request__cards {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin: 6px 0 12px;
   }
 
-  .dolitmd-request__transport {
+  .dolitmd-request__card {
     position: relative;
     cursor: pointer;
 
@@ -260,7 +260,7 @@ $pr-error-bg: #fee2e2;
     }
   }
 
-  .dolitmd-request__transport-card {
+  .dolitmd-request__card-body {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -276,18 +276,18 @@ $pr-error-bg: #fee2e2;
     }
   }
 
-  .dolitmd-request__transport-name {
+  .dolitmd-request__card-name {
     font-weight: 600;
     font-size: 13px;
   }
 
-  .dolitmd-request__transport input:checked + .dolitmd-request__transport-card {
+  .dolitmd-request__card input:checked + .dolitmd-request__card-body {
     border-color: $pr-primary;
     background: rgba($pr-primary, 0.06);
     color: $pr-primary;
   }
 
-  .dolitmd-request__transport input:focus-visible + .dolitmd-request__transport-card {
+  .dolitmd-request__card input:focus-visible + .dolitmd-request__card-body {
     box-shadow: 0 0 0 3px rgba($pr-primary, 0.25);
   }
 
@@ -372,6 +372,187 @@ $pr-error-bg: #fee2e2;
     }
   }
 
+  .dolitmd-request__card-help {
+    font-size: 12px;
+    font-weight: 400;
+    color: $pr-muted;
+  }
+
+
+  .dolitmd-request__grid--goods + .dolitmd-request__grid--goods {
+    margin-top: 14px;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  // Addresses: shipper and consignee, each with the list of the ones already used
+  .dolitmd-request__party {
+    margin-bottom: 16px;
+  }
+
+  .dolitmd-request__party-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .dolitmd-request__party-title {
+    font-weight: 700;
+    font-size: 14px;
+    color: $pr-primary;
+  }
+
+  .dolitmd-request__form select.dolitmd-request__book {
+    width: auto;
+    max-width: 60%;
+    height: 32px;
+    font-size: 13px;
+  }
+
+
+
+  .dolitmd-request__alert {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #9a3412;
+
+    p {
+      display: flex;
+      gap: 8px;
+      margin: 0 0 8px;
+      font-weight: 600;
+    }
+  }
+
+  .dolitmd-request__choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-top: 12px;
+
+    &.is-invalid {
+      padding: 8px;
+      border-radius: 8px;
+      background: $pr-error-bg;
+    }
+  }
+
+  .dolitmd-request__specials {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 18px;
+    margin-top: 12px;
+  }
+
+  .dolitmd-request__check--field {
+    align-self: end;
+    padding-bottom: 6px;
+  }
+
+  .dolitmd-request__warn {
+    font-size: 12px;
+    font-weight: 600;
+    color: #b45309;
+  }
+
+  // Packages of each line on each pallet
+  .dolitmd-request__split {
+    overflow-x: auto;
+
+    table {
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 6px 8px;
+      border-bottom: 1px solid $pr-line;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      color: $pr-muted;
+      font-weight: 600;
+    }
+
+    input[type=number], input[type=text] {
+      width: 72px;
+      height: 34px;
+    }
+  }
+
+  .dolitmd-request__split-weight td {
+    border-bottom: 0;
+    color: $pr-muted;
+  }
+
+  .dolitmd-request__comment {
+    margin-top: 14px;
+  }
+
+  .dolitmd-request__goods-line > .dolitmd-request__grid,
+  .dolitmd-request__goods-line > .dolitmd-request__choice {
+    margin: 14px 0 0;
+  }
+
+  .dolitmd-request__goods-head + .dolitmd-request__grid {
+    margin-top: 0;
+  }
+
+  .dolitmd-request__pallets {
+    margin-top: 14px;
+  }
+
+  // Safety data sheets: under the products, required
+  .dolitmd-request__sds {
+    margin-top: 18px;
+    padding: 14px;
+    border: 1px solid rgba($pr-primary, 0.25);
+    border-radius: 10px;
+    background: rgba($pr-primary, 0.04);
+
+    input[type=file] {
+      background: #fff;
+    }
+  }
+
+  // Words under a product line: to check, never a block
+  .dolitmd-request__line-warns {
+    margin: 12px 0 0;
+    padding: 8px 12px 8px 28px;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #9a3412;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  // Special provision 188 of a line: applies (green) or not, and why (grey)
+  .dolitmd-request__sp188 {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #eef1f6;
+    color: $pr-muted;
+    font-size: 12px;
+    font-weight: 600;
+
+    &.is-applicable {
+      background: $pr-done-bg;
+      color: $pr-done;
+    }
+  }
+
   @media (max-width: 700px) {
     .dolitmd-public__card.public-card__container {
       padding: 20px 16px;
@@ -385,14 +566,10 @@ $pr-error-bg: #fee2e2;
       grid-column: auto;
     }
 
-    .dolitmd-request__transports {
+    .dolitmd-request__cards {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .dolitmd-request__transport-card {
-      flex-direction: row;
-      justify-content: center;
-    }
 
     .dolitmd-request__submit {
       flex-direction: column-reverse;
