@@ -196,6 +196,10 @@ Depuis la fiche, relus avant l'envoi (destinataires, copies, objet, texte, docum
 - **Envoyer « demande traitée »** : les documents de la demande joints, puis la demande passe à Fait. Celui qui envoie
   devient **Faite par**, même si quelqu'un d'autre l'avait déjà cochée Fait (sa date « Faite le » ne bouge pas).
 
+Quand une boîte d'Inbox envoie (la boîte TMD), la signature de son identité est à la fin du texte proposé, ses
+variables remplacées comme dans Inbox : on la voit avant l'envoi, on peut la modifier ou l'enlever. Rien n'est ajouté
+quand la configuration mail de Dolibarr envoie, ni à l'accusé de réception automatique.
+
 Les mails envoyés au client sont écrits dans les messages du ticket. L'ID nomeref, interne, n'est
 jamais proposé aux modèles.
 
