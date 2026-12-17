@@ -111,8 +111,9 @@ class TmdMailer
 
     /**
      * Mail of the card to read again before sending it (« request done », or a message while the request is being done):
-     * to the sender, in copy the people in copy of his mail, the template filled, the documents of the request (all of
-     * them attached for « request done », none for a message)
+     * to the sender, in copy the people in copy of his mail, the template filled and the signature of the identity of
+     * Inbox that sends (signature()), the documents of the request (all of them attached for
+     *« request done », none for a message)
      *
      * @param  Tmd    $tmd  TMD request
      * @param  string $mail done or message (CARD_MAILS)
@@ -127,6 +128,12 @@ class TmdMailer
         $template = $this->template($mail);
         if ($template !== null) {
             [$subject, $html] = $this->compose($template, $this->substitutions($tmd, $ticket));
+            // The signature of the identity of Inbox that sends, at the end of the text: seen in the form before sending,
+            // changed or removed there as the rest of the text (the writing of Inbox adds it the same way)
+            $signature = $this->signature();
+            if ($signature !== '') {
+                $html .= '<div class="inbox-signature">' . $signature . '</div>';
+            }
         } else {
             // Template missing (module not activated again since it came): the subject of the conversation, the
             // reference of the ticket (else of the request) kept for the answer
@@ -314,6 +321,52 @@ class TmdMailer
         $profile = $this->db->getRow('SELECT label FROM ' . $this->db->prefix() . "c_email_senderprofile WHERE LOWER(email) = '" . $this->db->escape($email) . "' AND active = 1 AND private = 0 AND entity IN (" . getEntity('c_email_senderprofile') . ') ORDER BY position ASC');
 
         return ['email' => $email, 'name' => trim(is_object($profile) && (string) $profile->label !== '' ? (string) $profile->label : $company), 'account' => 0];
+    }
+
+    /**
+     * Signature of the identity of Inbox that sends the mails (sender()), as a mail written in Inbox has it: its
+     * variables replaced (identity, user, company), its HTML cleaned for sending
+     *
+     * @return string HTML, empty when the mail setup of Dolibarr sends, or the identity has no signature
+     */
+    protected function signature(): string
+    {
+        global $user;
+
+        $sender = $this->sender();
+        if ($sender['account'] <= 0 || !isModEnabled('inbox')) {
+            return '';
+        }
+
+        $p    = $this->db->prefix();
+        $sql  = 'SELECT i.rowid, i.email, i.name, i.reply_to, i.signature, a.email AS mailbox, a.label AS mailbox_label FROM ' . $p . 'inbox_identity AS i';
+        $sql .= ' INNER JOIN ' . $p . 'inbox_account AS a ON a.rowid = i.fk_account';
+        $sql .= ' WHERE i.fk_account = ' . ((int) $sender['account']) . " AND i.status = 1 AND LOWER(i.email) = '" . $this->db->escape($sender['email']) . "'";
+        // getRow() adds the LIMIT 1
+        $sql .= ' ORDER BY i.is_default DESC, i.position ASC, i.rowid ASC';
+        $row  = $this->db->getRow($sql);
+        if (!is_object($row) || trim((string) $row->signature) === '') {
+            return '';
+        }
+
+        // The classes of Inbox that fill a signature, in the version installed (they change from a version to another)
+        if (!dol_include_once('/inbox/class/inboxtemplates.class.php') || !class_exists('InboxTemplates') || !method_exists('InboxTemplates', 'signatures')
+            || !class_exists('InboxMailBuilder') || !method_exists('InboxMailBuilder', 'cleanHtml')) {
+            dol_syslog(__METHOD__ . ' classes of Inbox to fill a signature missing in its installed version: no signature', LOG_WARNING);
+            return '';
+        }
+        $identity = [
+            'id'            => (int) $row->rowid,
+            'email'         => (string) $row->email,
+            'name'          => (string) $row->name,
+            'reply_to'      => (string) $row->reply_to,
+            'mailbox'       => (string) $row->mailbox,
+            'mailbox_label' => (string) $row->mailbox_label,
+            'signature'     => (string) $row->signature,
+        ];
+        $signed = (new InboxTemplates($this->db))->signatures($user instanceof User ? $user : new User($this->db), [$identity]);
+
+        return trim(InboxMailBuilder::cleanHtml((string) ($signed[$identity['id']] ?? $identity['signature'])));
     }
 
     /**
