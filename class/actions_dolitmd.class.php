@@ -48,6 +48,11 @@ class ActionsDolitmd
     public array $errors = [];
 
     /**
+     * @var string[] Warnings, shown to the user by the hook manager (reset by it before each hook)
+     */
+    public $warnings = [];
+
+    /**
      * @var array Hook results. Propagated to $hookmanager->resArray for later reuse (reset to null by the hook manager)
      */
     public $results = [];
@@ -816,6 +821,32 @@ class ActionsDolitmd
         $actions                  = is_object($hookmanager) && is_array($hookmanager->resArray['actions'] ?? null) ? $hookmanager->resArray['actions'] : [];
         $actions[]                = ['label' => $langs->transnoentities('TmdInboxLinkToRequest'), 'icon' => 'truck', 'window' => true, 'url' => TmdInbox::linkUrl((int) $row->rowid)];
         $this->results['actions'] = $actions;
+
+        return 0;
+    }
+
+    /**
+     * PDF of an invoice made, whatever its model: when it invoices several TMD requests, their detail per requester is
+     * added after its pages (annex). Its pages stay as they are; the PDF is left as it was when it cannot be read again
+     * (a warning, the invoice is made all the same)
+     *
+     * @param  array  $parameters Hook metadata: file, object (the invoice), outputlangs
+     * @param  object $object     PDF model
+     * @param  string $action     Action
+     * @return int                0 < on error, 0 on success, 1 to replace standard code
+     */
+    public function afterPDFCreation(array $parameters, $object, $action): int
+    {
+        global $langs;
+
+        $invoice = $parameters['object'] ?? null;
+        if (!isModEnabled('dolitmd') || !($invoice instanceof Facture) || empty($parameters['file'])) {
+            return 0;
+        }
+        require_once __DIR__ . '/tmdinvoiceannex.class.php';
+        $annex = new TmdInvoiceAnnex($this->db);
+        $annex->appendTo($invoice, (string) $parameters['file'], ($parameters['outputlangs'] ?? null) instanceof Translate ? $parameters['outputlangs'] : $langs);
+        $this->warnings = $annex->warnings;
 
         return 0;
     }

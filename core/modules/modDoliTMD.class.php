@@ -86,7 +86,8 @@ class modDoliTMD extends DolibarrModules
             // saturnegetobjectsmetadata: the TMD requests in the generic list of Saturne ; elementproperties: the
             // inline edit of the list finds the class ; tmdlist_saturne: the columns, cards and script of that list
             // emailtemplates: the type « TMD requests » in Setup > Emails > Templates ; inbox: the block « TMD » and the
-            // button « Link to a TMD request » on the mails of Inbox
+            // button « Link to a TMD request » on the mails of Inbox ; pdfgeneration: the detail of the requests after
+            // the pages of their invoice (annex)
             'hooks'             => [
                 'saturnegetobjectsmetadata',
                 'elementproperties',
@@ -94,6 +95,7 @@ class modDoliTMD extends DolibarrModules
                 'emailtemplates',
                 'ticketcard',
                 'inbox',
+                'pdfgeneration',
             ],
             'moduleforexternal' => 0,
         ];
