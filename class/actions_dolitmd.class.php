@@ -826,9 +826,9 @@ class ActionsDolitmd
     }
 
     /**
-     * PDF of an invoice made, whatever its model: when it invoices several TMD requests, their detail per requester is
-     * added after its pages (annex). Its pages stay as they are; the PDF is left as it was when it cannot be read again
-     * (a warning, the invoice is made all the same)
+     * PDF of an invoice made, whatever its model: when it invoices TMD requests, their detail per requester is made in
+     * a PDF of its own next to it (annex « …-detail-dgd.pdf »). The PDF of the invoice is never touched; an annex not
+     * made is a warning, the invoice is made all the same
      *
      * @param  array  $parameters Hook metadata: file, object (the invoice), outputlangs
      * @param  object $object     PDF model
@@ -845,7 +845,7 @@ class ActionsDolitmd
         }
         require_once __DIR__ . '/tmdinvoiceannex.class.php';
         $annex = new TmdInvoiceAnnex($this->db);
-        $annex->appendTo($invoice, (string) $parameters['file'], ($parameters['outputlangs'] ?? null) instanceof Translate ? $parameters['outputlangs'] : $langs);
+        $annex->write($invoice,(string) $parameters['file'], ($parameters['outputlangs'] ?? null) instanceof Translate ? $parameters['outputlangs'] : $langs);
         $this->warnings = $annex->warnings;
 
         return 0;

@@ -18,8 +18,9 @@
 /**
  * \file    class/tmdinvoiceannex.class.php
  * \ingroup dolitmd
- * \brief   Annex of an invoice of TMD requests, after its pages: the customer, the period, the number of DGD, then one
- *          table per requester (number, order, destination, mode, date), easy to check against the lines invoiced
+ * \brief   Annex of an invoice of TMD requests, a PDF of its own next to the one of the invoice: the customer, the
+ *          period, the number of DGD, then one table per requester (number, order, destination, mode, date received),
+ *          easy to check against the lines invoiced
  */
 
 // Load Dolibarr libraries
@@ -72,7 +73,7 @@ class TmdInvoiceAnnex
     public $db;
 
     /**
-     * @var string[] Why the annex was not added, for the user
+     * @var string[] Why the annex was not made, for the user
      */
     public $warnings = [];
 
@@ -170,81 +171,84 @@ class TmdInvoiceAnnex
     }
 
     /**
-     * The annex added to the PDF of an invoice of TMD requests: its pages read again, then the annex after them.
-     * The PDF is left as it was (with a warning) when it cannot be read again: protected, or with files in it (an
-     * electronic invoice made by another module), so nothing of the invoice is ever lost
+     * PDF of the annex of an invoice, next to the PDF of the invoice: « FA2611-0042-detail-dgd.pdf ». The « - » after
+     * the reference keeps it out of what Dolibarr takes as the document of the invoice (most recent « REF[^-]+ »: mail,
+     * merge of PDF), and the file is renamed with the folder when a draft is validated
+     *
+     * @param  string $invoiceFile PDF of the invoice
+     * @return string              Path of the PDF of the annex
+     */
+    public static function filePath(string $invoiceFile): string
+    {
+        return dirname($invoiceFile) . '/' . preg_replace('/\.pdf$/i', '', basename($invoiceFile)) . '-detail-dgd.pdf';
+    }
+
+    /**
+     * The annex of an invoice of TMD requests, a PDF of its own next to the PDF of the invoice, which stays exactly as
+     * its model made it. Made again each time the PDF of the invoice is; removed when the invoice has no request any
+     * more. Indexed as a document generated for the invoice (its folder, its share link)
      *
      * @param  Facture   $invoice     Invoice, as its PDF model had it
-     * @param  string    $file        PDF of the invoice, just made
+     * @param  string    $invoiceFile PDF of the invoice, just made
      * @param  Translate $outputlangs Language of the invoice
-     * @return int                    1 annex added, 0 nothing to add, -1 PDF left as it was (see warnings)
+     * @return int                    1 annex made, 0 nothing to make, -1 not made (see warnings)
      */
-    public function appendTo(Facture $invoice, string $file, Translate $outputlangs): int
+    public function write(Facture $invoice, string $invoiceFile, Translate $outputlangs): int
     {
         global $mysoc;
 
+        if (strtolower(pathinfo($invoiceFile, PATHINFO_EXTENSION)) !== 'pdf' || !is_dir(dirname($invoiceFile))) {
+            return 0;
+        }
+        $file     = self::filePath($invoiceFile);
         $requests = $this->invoiceRequests((int) $invoice->id);
-        if (empty($requests) ||strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'pdf' || !is_readable($file)) {
+        if (empty($requests)) {
+            if (is_file($file)) {
+                dol_delete_file($file, 0, 0, 0, $invoice);
+            }
             return 0;
         }
 
         $outputlangs->loadLangs(['main', 'dolitmd@dolitmd']);
-        $data = (string) file_get_contents($file);
-        if (strpos($data, '/Encrypt') !== false || strpos($data, '/EmbeddedFiles') !== false) {
-            $this->warnings[] = $outputlangs->transnoentities('TmdAnnexNotAdded', $invoice->ref, $outputlangs->transnoentities('TmdAnnexProtectedPdf'));
-            return -1;
-        }
-
         try {
             $format = pdf_getFormat($outputlangs);
             $size   = [$format['width'], $format['height']];
             $pdf    = pdf_getInstance($size);
-            if (!method_exists($pdf, 'setSourceData')) {
-                $this->warnings[] = $outputlangs->transnoentities('TmdAnnexNotAdded', $invoice->ref, 'MAIN_DISABLE_TCPDI');
-                return -1;
-            }
+            $title  = $outputlangs->transnoentities('TmdAnnexTitle', $invoice->ref);
             $pdf->setPrintHeader(false);
             $pdf->setPrintFooter(false);
             $pdf->SetAutoPageBreak(false);
             $pdf->SetMargins(self::MARGIN, self::MARGIN, self::MARGIN);
             $pdf->SetCompression(!getDolGlobalString('MAIN_DISABLE_PDF_COMPRESSION'));
-            $pdf->SetTitle($outputlangs->convToOutputCharset($invoice->ref));
-            $pdf->SetSubject($outputlangs->transnoentities('PdfInvoiceTitle'));
+            $pdf->SetTitle($outputlangs->convToOutputCharset($title));
+            $pdf->SetSubject($outputlangs->convToOutputCharset($outputlangs->transnoentities('TmdAnnexSubtitle')));
             $pdf->SetCreator('Dolibarr ' . DOL_VERSION);
             $pdf->SetAuthor($outputlangs->convToOutputCharset((string) $mysoc->name));
-            $pdf->SetKeyWords($outputlangs->convToOutputCharset($invoice->ref) . ' ' . $outputlangs->transnoentities('PdfInvoiceTitle'));
+            $pdf->SetKeyWords($outputlangs->convToOutputCharset($invoice->ref . ' ' . $title));
             $pdf->SetFont(pdf_getPDFFont($outputlangs));
 
-            // The pages of the invoice, as they were made
-            $pages = $pdf->setSourceData($data);
-            for ($i = 1; $i <= $pages; $i++) {
-                $template = $pdf->importPage($i);
-                $templateSize = $pdf->getTemplatesize($template);
-                $pdf->AddPage($templateSize['h'] > $templateSize['w'] ? 'P' : 'L', [$templateSize['w'], $templateSize['h']]);
-                $pdf->useTemplate($template);
-            }
-
             $this->draw($pdf, $invoice, $this->groups($requests), $size, $outputlangs);
-            $content = $pdf->Output('', 'S');
+            $pdf->Output($file, 'F');
         } catch (Throwable $e) {
             dol_syslog(__METHOD__ . ' ' . $invoice->ref . ' : ' . $e->getMessage(), LOG_WARNING);
             $this->warnings[] = $outputlangs->transnoentities('TmdAnnexNotAdded', $invoice->ref, $e->getMessage());
             return -1;
         }
-
-        if (empty($content) || file_put_contents($file, $content) === false) {
+        if (!is_file($file)) {
             $this->warnings[] = $outputlangs->transnoentities('TmdAnnexNotAdded', $invoice->ref, $file);
             return -1;
         }
+        dolChmod($file);
+        $invoice->indexFile($file, 0);
 
         return 1;
     }
 
     /**
-     * Pages of the annex, after those of the invoice: the head (logo, title) and the summary on the first one, one
-     * table per requester (its head repeated on a new page), then the footer of each page (company, page of the annex)
+     * Pages of the annex: the head (logo, title) and the summary on the first one, one table per requester (its head
+     * repeated on a new page), then the footer of each page (company, page of the annex)
      *
-     * @param  TCPDF     $pdf         PDF, with the pages of the invoice
+     * @param  TCPDF     $pdf         PDF, empty
      * @param  Facture   $invoice     Invoice
      * @param  array     $groups      Requests per requester (groups())
      * @param  float[]   $size        Width and height of a page (mm)
@@ -294,7 +298,7 @@ class TmdInvoiceAnnex
             $y += 7;
         }
 
-        // Footer of each page of the annex: who sends it, and its own page numbers (the invoice keeps its own)
+        // Footer of each page of the annex: who sends it, and the page of the annex
         $company = implode(' - ', array_filter([
             trim((string) $mysoc->name),
             trim(str_replace(["\r\n", "\n", "\r"], ' ', (string) $mysoc->address)),
