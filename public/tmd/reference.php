@@ -38,7 +38,7 @@ if (!defined('NOIPCHECK')) {
 if (!defined('NOBROWSERNOTIF')) {
     define('NOBROWSERNOTIF', 1);
 }
-if (!defined('NOTOKENRENEWAL')) { // The token of the form stays the one it will be sent with
+if (!defined('NOTOKENRENEWAL')) { // A call of the form: the token of a page of Dolibarr open in another tab stays valid
     define('NOTOKENRENEWAL', 1);
 }
 

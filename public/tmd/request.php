@@ -35,7 +35,13 @@ if (!defined('NOIPCHECK')) {
 if (!defined('NOBROWSERNOTIF')) {
     define('NOBROWSERNOTIF', 1);
 }
-// No NOCSRFCHECK: the form carries the token of its session, checked by Dolibarr when it is sent
+// No token of session, as the public forms of Dolibarr (members/new.php): a customer may fill the form longer than his
+// session lives, its token then refused and all he typed lost. Robots and forged forms are refused by the signed time
+// of display (TmdPublicRequest::startStamp(), one day at most) and the hidden field; the address must be known, and the
+// requests of an address per hour are limited. No session nor right of a user is used
+if (!defined('NOCSRFCHECK')) {
+    define('NOCSRFCHECK', 1);
+}
 
 // Entity of the form, before Dolibarr loads its setup
 $entity = (int) ($_GET['entity'] ?? ($_POST['entity'] ?? 1));
@@ -82,6 +88,12 @@ $contact = $mailbox !== null && isValidEmail((string) $mailbox->email) ? (string
 /*
  * Actions
  */
+
+// Files beyond what PHP takes for a sending (post_max_size): PHP dropped the whole form, fields included. The browser
+// warns before sending (js/modules/publicrequest.js); a word at least when it could not
+if ($available && TmdPublicRequest::sentTooBig()) {
+    $request->errors[''] = $langs->transnoentities('TmdPublicRequestSentTooBig', TmdPublicRequest::megabytes(TmdPublicRequest::uploadLimits()['total']));
+}
 
 if ($available && $action == 'send' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $request->read();

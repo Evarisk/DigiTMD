@@ -132,6 +132,12 @@ class TmdPublicRequest
     public const MAX_FILES = 30;
 
     /**
+     * Room kept in the sending for the fields of the form and the parts of the files (bytes): the files together stay
+     * under post_max_size minus it
+     */
+    public const POST_MARGIN = 262144;
+
+    /**
      * Product lines at most
      */
     public const MAX_GOODS = 20;
@@ -184,6 +190,11 @@ class TmdPublicRequest
     protected $files = [];
 
     /**
+     * @var array[]|null Files kept for the request, read once (attachments()): field, name, content
+     */
+    protected $attachments = null;
+
+    /**
      * @var array|null Countries offered, read once: [id => label, id => code]
      */
     protected $countries = null;
@@ -225,6 +236,63 @@ class TmdPublicRequest
         global $conf;
 
         return dol_buildpath('/dolitmd/public/tmd/request.php', 2) . '?entity=' . ((int) $conf->entity);
+    }
+
+    /**
+     * Sizes the server takes, in bytes: a file (the setup of Dolibarr, upload_max_filesize), all the files of a sending
+     * (post_max_size: beyond, PHP empties the whole form). 0 = no limit
+     *
+     * @return int[] file, total
+     */
+    public static function uploadLimits(): array
+    {
+        $file = (getDolGlobalInt('MAIN_UPLOAD_DOC') > 0 ? getDolGlobalInt('MAIN_UPLOAD_DOC') : 10240) * 1024;
+        $php  = self::iniBytes('upload_max_filesize');
+        $post = self::iniBytes('post_max_size');
+
+        return [
+            'file'  => $php > 0 ? min($file, $php) : $file,
+            'total' => $post > 0 ? max(0, $post - self::POST_MARGIN) : 0,
+        ];
+    }
+
+    /**
+     * A size of the setup of PHP, in bytes (« 8M », « 512K », « 2G »)
+     *
+     * @param  string $name Setting
+     * @return int          0 when none or unlimited
+     */
+    protected static function iniBytes(string $name): int
+    {
+        if (!preg_match('/^\s*(\d+(?:\.\d+)?)\s*([kmgt]?)/i', (string) ini_get($name), $matches)) {
+            return 0;
+        }
+        $units = ['' => 1, 'k' => 1024, 'm' => 1048576, 'g' => 1073741824, 't' => 1099511627776];
+
+        return (int) ((float) $matches[1] * $units[strtolower($matches[2])]);
+    }
+
+    /**
+     * A size in megabytes, as the customer reads it: « 7,8 »
+     *
+     * @param  int    $bytes Size
+     * @return string
+     */
+    public static function megabytes(int $bytes): string
+    {
+        global $langs;
+
+        return price(round($bytes / 1048576, 1), 0, $langs, 0, 0, -1);
+    }
+
+    /**
+     * The form came back empty: its files went over post_max_size, so PHP dropped all of it, fields included
+     *
+     * @return bool
+     */
+    public static function sentTooBig(): bool
+    {
+        return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0 && empty($_POST) && empty($_FILES);
     }
 
     /**
@@ -634,14 +702,14 @@ class TmdPublicRequest
             $this->errors['pallets'] = $langs->transnoentities('TmdPublicRequestBadPallets', self::MAX_PALLETS);
         }
 
-        // Files: a safety data sheet at least, the documents of a request only, within the size of the setup
-        $maxSize = (getDolGlobalInt('MAIN_UPLOAD_DOC') > 0 ? getDolGlobalInt('MAIN_UPLOAD_DOC') : 10240) * 1024;
+        // Files: a safety data sheet at least, the documents of a request only, within the size the server takes
+        $maxSize = self::uploadLimits()['file'];
         $sheets  = 0;
         foreach ($this->files as $file) {
             $field     = $file['field'];
             $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
             if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE || $file['size'] > $maxSize) {
-                $this->errors[$field] = $langs->transnoentities('TmdPublicRequestFileTooBig', $file['name'], round($maxSize / 1048576, 1));
+                $this->errors[$field] = $langs->transnoentities('TmdPublicRequestFileTooBig', $file['name'], self::megabytes($maxSize));
             } elseif ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp'])) {
                 $this->errors[$field] = $langs->transnoentities('TmdPublicRequestFileError', $file['name']);
             } elseif (!in_array($extension, self::FILE_EXTENSIONS, true)) {
@@ -878,7 +946,8 @@ class TmdPublicRequest
                 $parts[] = $num($item['energy']) . ($type === 'metal' ? ' g Li' : ' Wh');
             }
             $lines[] = $number . '. ' . $item['ref'] . ' - ' . implode(' - ', $parts);
-            $lines[] = '   ' . $langs->transnoentities('TmdPublicRequestLinePackages', (int) $item['packages'], $item['packaging'] !== '' ? ' ' . $langs->transnoentities('TmdPublicPackaging' . $item['packaging']) : '', (int) $item['per_package'])
+            // One article per package: its own words (« de 1 article »)
+            $lines[] = '   ' . $langs->transnoentities((int) $item['per_package'] === 1 ? 'TmdPublicRequestLinePackagesOne' : 'TmdPublicRequestLinePackages', (int) $item['packages'], $item['packaging'] !== '' ? ' ' . $langs->transnoentities('TmdPublicPackaging' . $item['packaging']) : '', (int) $item['per_package'])
                 . ' - ' . $langs->transnoentities('TmdPublicRequestLineWeights', $num($item['net']), $num($item['gross'] !== '' ? $item['gross'] : $item['net']));
             if (!empty($item['special'])) {
                 $lines[] = '   ' . $langs->transnoentities('TmdPublicRequestSpecial') . ' : ' . implode(', ', array_map(static function ($code) use ($langs) {
@@ -924,6 +993,7 @@ class TmdPublicRequest
         foreach ($this->warnings() as $warning) {
             $lines[] = '! ' . $warning;
         }
+        // The files joined to the ticket, a file sent twice named once
         $names = static function (array $files, string $field): string {
             return implode(', ', array_map(static function ($f) {
                 return dol_sanitizeFileName($f['name']);
@@ -931,8 +1001,8 @@ class TmdPublicRequest
                 return $f['field'] === $field;
             })));
         };
-        $add('TmdPublicRequestSds', $names($this->files, 'sds'));
-        $add('TmdPublicRequestPhotos', $names($this->files, 'photos'));
+        $add('TmdPublicRequestSds', $names($this->attachments(), 'sds'));
+        $add('TmdPublicRequestPhotos', $names($this->attachments(), 'photos'));
 
         return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)));
     }
@@ -953,19 +1023,8 @@ class TmdPublicRequest
         }
         $author->loadRights();
 
-        $files  = [];
-        $hashes = [];
-        foreach ($this->files as $file) {
-            $content = file_get_contents($file['tmp']);
-            if ($content === false || isset($hashes[md5($content)])) {
-                continue;
-            }
-            $hashes[md5($content)] = true;
-            $files[]               = ['name' => $file['name'], 'content' => $content];
-        }
-
         $text    = $this->text();
-        $message = new TmdPublicMessage($text, $files);
+        $message = new TmdPublicMessage($text, $this->attachments());
         $row     = (object) ['rowid' => 0, 'message_id' => '', 'snippet' => $text];
         $handler = new TmdMailHandler($this->db);
         $tmd     = $handler->createRequest($row, $message, $this->subject(), $this->values['email'], dol_now(), $author, null, true, [
@@ -980,6 +1039,31 @@ class TmdPublicRequest
         $this->saveLines((int) $tmd->id);
 
         return $tmd;
+    }
+
+    /**
+     * Files joined to the request, read once: a file sent twice (the same sheet for several references, in both
+     * fields) kept once, the first one
+     *
+     * @return array[] field, name, content
+     */
+    protected function attachments(): array
+    {
+        if ($this->attachments !== null) {
+            return $this->attachments;
+        }
+        $this->attachments = [];
+        $hashes            = [];
+        foreach ($this->files as $file) {
+            $content = file_get_contents($file['tmp']);
+            if ($content === false || isset($hashes[md5($content)])) {
+                continue;
+            }
+            $hashes[md5($content)] = true;
+            $this->attachments[]   = ['field' => $file['field'], 'name' => $file['name'], 'content' => $content];
+        }
+
+        return $this->attachments;
     }
 
     /**

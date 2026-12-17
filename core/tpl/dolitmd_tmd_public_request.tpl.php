@@ -39,6 +39,7 @@ foreach ([!empty($mysoc->logo_small) ? 'logos/thumbs/' . $mysoc->logo_small : ''
 $companyName = (string) ($mysoc->name ?? '');
 $entityId    = (int) $conf->entity;
 $accept      = '.' . implode(',.', TmdPublicRequest::FILE_EXTENSIONS);
+$limits      = TmdPublicRequest::uploadLimits(); // Checked by the browser before sending: beyond, PHP drops the whole form
 
 // Message of a field in error, under it
 $err = static function (string $key) use ($errors): string {
@@ -194,7 +195,12 @@ $kindLabels = ['shipment' => 'fa-truck-loading', 'pickup' => 'fa-dolly'];
             </div>
         <?php endif; ?>
 
-        <form class="dolitmd-request__form" method="POST" action="<?php echo dol_escape_htmltag($_SERVER['PHP_SELF']); ?>" enctype="multipart/form-data" data-dolitmd-request
+        <?php // The entity in the address: kept when PHP drops the fields of a sending too big ?>
+        <form class="dolitmd-request__form" method="POST" action="<?php echo dol_escape_htmltag($_SERVER['PHP_SELF'] . '?entity=' . $entityId); ?>" enctype="multipart/form-data" data-dolitmd-request
+              data-max-file="<?php echo (int) $limits['file']; ?>"
+              data-max-total="<?php echo (int) $limits['total']; ?>"
+              data-text-file-big="<?php echo dol_escape_htmltag($langs->transnoentitiesnoconv('TmdPublicRequestFileTooBig', '%s', '%s')); ?>"
+              data-text-files-big="<?php echo dol_escape_htmltag($langs->transnoentitiesnoconv('TmdPublicRequestFilesTooBig', '%s', '%s')); ?>"
               data-europe="<?php echo dol_escape_htmltag(json_encode($request->europeIds())); ?>"
               data-reference-url="<?php echo dol_escape_htmltag(dol_buildpath('/dolitmd/public/tmd/reference.php', 1) . '?entity=' . $entityId); ?>"
               data-max-article="<?php echo TmdPublicRequest::MAX_KG_PER_ARTICLE; ?>"
@@ -203,7 +209,6 @@ $kindLabels = ['shipment' => 'fa-truck-loading', 'pickup' => 'fa-dolly'];
               data-text-heavy="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestHeavy', '%s')); ?>"
               data-text-gross-less="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestBadGross')); ?>"
               data-text-gross-equal="<?php echo dol_escape_htmltag($langs->trans('TmdPublicRequestGrossEqual')); ?>">
-            <input type="hidden" name="token" value="<?php echo newToken(); ?>">
             <input type="hidden" name="action" value="send">
             <input type="hidden" name="entity" value="<?php echo $entityId; ?>">
             <input type="hidden" name="started" value="<?php echo dol_escape_htmltag(TmdPublicRequest::startStamp()); ?>">
