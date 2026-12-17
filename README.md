@@ -154,6 +154,15 @@ suivi de ses demandes, une ligne chacune (« PB0094 - Cde X1675577 - Thaïlande 
 (« (Du 01/10/2026 au 31/10/2026) », du premier jour du mois de la première demande au dernier jour du mois de la
 dernière). Une demande sans tiers, erronée ou déjà sur une facture (non abandonnée) est laissée de côté.
 
+**Annexe « Détail des DGD »** : le PDF d'une facture de demandes (quel que soit son modèle, à chaque génération : à la
+validation ou par « Générer ») se termine par une annexe, après les pages de la facture qui restent telles quelles :
+« Annexe à la facture FA… », un encadré **Client**, **Période** (« du 01/11/2026 au 30/11/2026 », du premier jour du mois
+de la première demande au dernier jour du mois de la dernière) et **Nombre de DGD** (« 44 (quantité facturée sur la
+facture FA…) »), puis un tableau par demandeur (le plus de DGD d'abord) : N° de traitement, N° de commande, Destination,
+Mode, Date de réception, triés par date. Un tableau court n'est jamais coupé ; un long reprend sur la page suivante avec
+« (suite) ». Pages numérotées à part (« Annexe FA… - page 1 / 2 »). Un PDF protégé ou contenant des fichiers (facture
+électronique faite par un autre module) est laissé tel quel, avec un avertissement.
+
 ### Documents et page de suivi client
 
 Chaque demande a un onglet **Documents** (PDF ou tout autre fichier) et une **page de suivi publique**, sans compte :
