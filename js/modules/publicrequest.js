@@ -22,7 +22,7 @@
  *          some), product lines added and removed, the packages of each line on each pallet, the warnings (outside
  *          Europe, an energy other than the usual one of the reference, a weight per battery too high, a gross weight
  *          equal to the net one, packages not on the pallets; a gross weight under the net one refused), the requester and the
- *          addresses remembered by the browser, sent once
+ *          addresses remembered by the browser, files too big for the server refused before sending, sent once
  */
 
 'use strict';
@@ -125,7 +125,16 @@ window.dolitmd.publicrequest.event = function($form) {
   $form.on('input', '[data-split-cell]', function() {
     pr.checkSplit($form);
   });
-  $form.on('submit', function() {
+  $form.on('change', 'input[type="file"]', function() {
+    pr.checkFiles($form);
+  });
+  $form.on('submit', function(event) {
+    // Files too big: never sent, PHP would drop the whole form
+    if (!pr.checkFiles($form)) {
+      event.preventDefault();
+      $form.find('[data-file-error]').first().closest('.dolitmd-request__field').find('input[type="file"]').trigger('focus');
+      return;
+    }
     pr.remember($form);
     // Sent once: the files may take a while
     $form.find('[data-request-submit]').prop('disabled', true).addClass('is-sending');
@@ -446,6 +455,88 @@ window.dolitmd.publicrequest.checkSplit = function($form) {
   });
   const show = refs.length > 0 || empty.length > 0;
   $warn.prop('hidden', !show).text(show ? String($warn.data('text')) : '');
+};
+
+/**
+ * A text of the page with its values: each %s in turn
+ *
+ * @param   {String} text   Text
+ * @param   {Array}  values Values
+ * @returns {String}
+ */
+window.dolitmd.publicrequest.format = function(text, values) {
+  let i = 0;
+  return String(text).replace(/%s/g, function() {
+    const value = values[i++];
+    return value === undefined ? '' : String(value);
+  });
+};
+
+/**
+ * A size in megabytes, one decimal: « 7,8 »
+ *
+ * @param   {Number} bytes Size
+ * @returns {String}
+ */
+window.dolitmd.publicrequest.megabytes = function(bytes) {
+  return String(Math.round(bytes / 104857.6) / 10).replace('.', ',');
+};
+
+/**
+ * Files over the sizes the server takes: a file too big, or all the files together beyond what a sending takes (beyond,
+ * PHP drops the whole form, fields included). Told under the field, the form not sent
+ *
+ * @param   {jQuery}  $form Form
+ * @returns {Boolean}       Files taken
+ */
+window.dolitmd.publicrequest.checkFiles = function($form) {
+  const pr       = window.dolitmd.publicrequest;
+  const maxFile  = Number($form.data('max-file')) || 0;
+  const maxTotal = Number($form.data('max-total')) || 0;
+  const $inputs  = $form.find('input[type="file"]');
+  const messages = [];
+  let total      = 0;
+  let last       = -1;
+  $inputs.each(function(i) {
+    messages[i] = '';
+    Array.prototype.forEach.call(this.files || [], function(file) {
+      total += file.size;
+      if (messages[i] === '' && maxFile > 0 && file.size > maxFile) {
+        messages[i] = pr.format($form.data('text-file-big'), [file.name, pr.megabytes(maxFile)]);
+      }
+    });
+    if (this.files && this.files.length && messages[i] === '') {
+      last = i;
+    }
+  });
+  // All together: under the last field with files (the pictures, the heaviest ones)
+  if (maxTotal > 0 && total > maxTotal && last >= 0) {
+    messages[last] = pr.format($form.data('text-files-big'), [pr.megabytes(total), pr.megabytes(maxTotal)]);
+  }
+  $inputs.each(function(i) {
+    pr.fileError($(this), messages[i]);
+  });
+  return messages.every(function(message) {
+    return message === '';
+  });
+};
+
+/**
+ * The word of a file field, empty: none. The browser refuses to send the form while there is one
+ *
+ * @param   {jQuery} $input  File field
+ * @param   {String} message Word
+ * @returns {void}
+ */
+window.dolitmd.publicrequest.fileError = function($input, message) {
+  const $field = $input.closest('.dolitmd-request__field');
+  $field.find('[data-file-error]').remove();
+  $input.get(0).setCustomValidity(message);
+  if (message !== '') {
+    $field.append($('<span class="dolitmd-request__error" role="alert" data-file-error>').text(message));
+  }
+  // The error of the server under it stays until the form is sent again
+  $field.toggleClass('is-invalid', message !== '' || $field.find('.dolitmd-request__error').length > 0);
 };
 
 /**
