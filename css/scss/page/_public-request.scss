@@ -1,0 +1,579 @@
+// Public form of a DGD request (public/tmd/request.php): the card and the components of the tracking page
+// (_public-tracking.scss: .dolitmd-public, buttons, notices), its sections, fields and lines of goods.
+// A link to the form on the tracking page, and the notice « request sent » there.
+
+$pr-primary: #0d8aff;
+$pr-text: #1f2937;
+$pr-muted: #6b7280;
+$pr-line: #e5e9f2;
+$pr-soft: #f4f7fb;
+$pr-done: #15803d;
+$pr-done-bg: #dcfce7;
+$pr-error: #b91c1c;
+$pr-error-bg: #fee2e2;
+
+.page-public-tmd {
+  .dolitmd-public__notice--success {
+    background: $pr-done-bg;
+    color: $pr-done;
+    max-width: none;
+    margin-bottom: 20px;
+  }
+
+  .dolitmd-public__new-request {
+    max-width: 520px;
+    margin: 20px auto 0;
+    padding-top: 16px;
+    border-top: 1px solid $pr-line;
+    text-align: center;
+    color: $pr-muted;
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 4px;
+      font-weight: 600;
+      color: $pr-primary;
+    }
+  }
+
+  .dolitmd-public__footer a {
+    color: $pr-muted;
+  }
+}
+
+.page-public-tmd-request {
+  .dolitmd-request {
+    max-width: 880px;
+  }
+
+  .dolitmd-request__notice {
+    max-width: none;
+  }
+
+  .dolitmd-request__center {
+    text-align: center;
+  }
+
+  // Hidden from people, filled by robots
+  .dolitmd-request__trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .dolitmd-request__form fieldset.dolitmd-request__section {
+    margin: 0 0 24px;
+    padding: 0 0 24px;
+    border: 0 !important;
+    border-radius: 0;
+    border-bottom: 1px solid $pr-line !important;
+    min-width: 0;
+  }
+
+  .dolitmd-request__legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: $pr-text;
+  }
+
+  .dolitmd-request__step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba($pr-primary, 0.1);
+    color: $pr-primary;
+    font-size: 13px;
+  }
+
+  .dolitmd-request__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    margin-bottom: 14px;
+  }
+
+  .dolitmd-request__grid--goods {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 0;
+  }
+
+  .dolitmd-request__field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .dolitmd-request__field--wide {
+    grid-column: span 2;
+  }
+
+  .dolitmd-request__field--full {
+    grid-column: 1 / -1;
+  }
+
+  .dolitmd-request__label {
+    display: block;
+    font-weight: 600;
+    font-size: 13px;
+    color: $pr-text;
+
+    em {
+      font-style: normal;
+      color: $pr-error;
+    }
+  }
+
+  .dolitmd-request__help {
+    font-size: 12px;
+    font-weight: 400;
+    color: $pr-muted;
+    line-height: 1.4;
+  }
+
+  .dolitmd-request__intro-help {
+    margin: -6px 0 12px;
+  }
+
+  .dolitmd-request__error {
+    font-size: 12px;
+    font-weight: 600;
+    color: $pr-error;
+  }
+
+  // The fields of the form, over the rules of eldy on the inputs
+  .dolitmd-request__form {
+    input[type=text], input[type=email], input[type=tel], input[type=number], input[type=date], select, textarea {
+      width: 100%;
+      max-width: none;
+      height: 40px;
+      margin: 0;
+      padding: 0 12px;
+      border: 1px solid $pr-line;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 14px;
+      color: $pr-text;
+      box-sizing: border-box;
+
+      &:focus {
+        outline: none;
+        border-color: $pr-primary;
+        box-shadow: 0 0 0 3px rgba($pr-primary, 0.15);
+      }
+    }
+
+    textarea {
+      height: auto;
+      padding: 10px 12px;
+      resize: vertical;
+      font-family: inherit;
+    }
+
+    input[type=file] {
+      width: 100%;
+      padding: 14px 12px;
+      border: 2px dashed $pr-line;
+      border-radius: 8px;
+      background: $pr-soft;
+      font-size: 13px;
+      cursor: pointer;
+      box-sizing: border-box;
+
+      &:hover, &:focus {
+        border-color: $pr-primary;
+      }
+    }
+
+    .is-invalid {
+      input, select, textarea {
+        border-color: $pr-error;
+        background: $pr-error-bg;
+      }
+    }
+  }
+
+  // UN before the number, the unit after the weight
+  .dolitmd-request__prefixed {
+    display: flex;
+    align-items: stretch;
+
+    input[type=text] {
+      flex: 1 1 auto;
+      min-width: 0;
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+  }
+
+  .dolitmd-request__prefixed--after input[type=text] {
+    border-radius: 8px 0 0 8px;
+  }
+
+  .dolitmd-request__prefix {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 10px;
+    border: 1px solid $pr-line;
+    background: $pr-soft;
+    color: $pr-muted;
+    font-weight: 600;
+    font-size: 13px;
+    border-radius: 8px 0 0 8px;
+    border-right: 0;
+  }
+
+  .dolitmd-request__prefixed--after .dolitmd-request__prefix {
+    order: 2;
+    border-radius: 0 8px 8px 0;
+    border-right: 1px solid $pr-line;
+    border-left: 0;
+  }
+
+  // Kind of request: two cards
+  .dolitmd-request__cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 6px 0 12px;
+  }
+
+  .dolitmd-request__card {
+    position: relative;
+    cursor: pointer;
+
+    input {
+      position: absolute;
+      opacity: 0;
+    }
+  }
+
+  .dolitmd-request__card-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 8px;
+    border: 2px solid $pr-line;
+    border-radius: 10px;
+    color: $pr-muted;
+    text-align: center;
+
+    i {
+      font-size: 22px;
+    }
+  }
+
+  .dolitmd-request__card-name {
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .dolitmd-request__card input:checked + .dolitmd-request__card-body {
+    border-color: $pr-primary;
+    background: rgba($pr-primary, 0.06);
+    color: $pr-primary;
+  }
+
+  .dolitmd-request__card input:focus-visible + .dolitmd-request__card-body {
+    box-shadow: 0 0 0 3px rgba($pr-primary, 0.25);
+  }
+
+  .dolitmd-request__info {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba($pr-primary, 0.08);
+    color: #0b5cab;
+    font-size: 13px;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .dolitmd-request__check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+
+    input {
+      margin-top: 3px;
+    }
+  }
+
+  // Lines of goods
+  .dolitmd-request__goods {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .dolitmd-request__goods-line {
+    padding: 14px;
+    border: 1px solid $pr-line;
+    border-radius: 10px;
+    background: $pr-soft;
+  }
+
+  .dolitmd-request__goods-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .dolitmd-request__goods-number {
+    font-weight: 700;
+    font-size: 13px;
+    color: $pr-primary;
+  }
+
+  .dolitmd-request__remove {
+    border: 0;
+    background: none;
+    color: $pr-muted;
+    cursor: pointer;
+
+    &:hover {
+      color: $pr-error;
+    }
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .dolitmd-request__submit {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+
+    .dolitmd-public__button.is-sending {
+      opacity: 0.6;
+      cursor: wait;
+    }
+  }
+
+  .dolitmd-request__card-help {
+    font-size: 12px;
+    font-weight: 400;
+    color: $pr-muted;
+  }
+
+
+  .dolitmd-request__grid--goods + .dolitmd-request__grid--goods {
+    margin-top: 14px;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  // Addresses: shipper and consignee, each with the list of the ones already used
+  .dolitmd-request__party {
+    margin-bottom: 16px;
+  }
+
+  .dolitmd-request__party-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .dolitmd-request__party-title {
+    font-weight: 700;
+    font-size: 14px;
+    color: $pr-primary;
+  }
+
+  .dolitmd-request__form select.dolitmd-request__book {
+    width: auto;
+    max-width: 60%;
+    height: 32px;
+    font-size: 13px;
+  }
+
+
+
+  .dolitmd-request__alert {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #9a3412;
+
+    p {
+      display: flex;
+      gap: 8px;
+      margin: 0 0 8px;
+      font-weight: 600;
+    }
+  }
+
+  .dolitmd-request__choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-top: 12px;
+
+    &.is-invalid {
+      padding: 8px;
+      border-radius: 8px;
+      background: $pr-error-bg;
+    }
+  }
+
+  .dolitmd-request__specials {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 18px;
+    margin-top: 12px;
+  }
+
+  .dolitmd-request__check--field {
+    align-self: end;
+    padding-bottom: 6px;
+  }
+
+  .dolitmd-request__warn {
+    font-size: 12px;
+    font-weight: 600;
+    color: #b45309;
+  }
+
+  // Packages of each line on each pallet
+  .dolitmd-request__split {
+    overflow-x: auto;
+
+    table {
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 6px 8px;
+      border-bottom: 1px solid $pr-line;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      color: $pr-muted;
+      font-weight: 600;
+    }
+
+    input[type=number], input[type=text] {
+      width: 72px;
+      height: 34px;
+    }
+  }
+
+  .dolitmd-request__split-weight td {
+    border-bottom: 0;
+    color: $pr-muted;
+  }
+
+  .dolitmd-request__comment {
+    margin-top: 14px;
+  }
+
+  .dolitmd-request__goods-line > .dolitmd-request__grid,
+  .dolitmd-request__goods-line > .dolitmd-request__choice {
+    margin: 14px 0 0;
+  }
+
+  .dolitmd-request__goods-head + .dolitmd-request__grid {
+    margin-top: 0;
+  }
+
+  .dolitmd-request__pallets {
+    margin-top: 14px;
+  }
+
+  // Safety data sheets: under the products, required
+  .dolitmd-request__sds {
+    margin-top: 18px;
+    padding: 14px;
+    border: 1px solid rgba($pr-primary, 0.25);
+    border-radius: 10px;
+    background: rgba($pr-primary, 0.04);
+
+    input[type=file] {
+      background: #fff;
+    }
+  }
+
+  // Words under a product line: to check, never a block
+  .dolitmd-request__line-warns {
+    margin: 12px 0 0;
+    padding: 8px 12px 8px 28px;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #9a3412;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  // Special provision 188 of a line: applies (green) or not, and why (grey)
+  .dolitmd-request__sp188 {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #eef1f6;
+    color: $pr-muted;
+    font-size: 12px;
+    font-weight: 600;
+
+    &.is-applicable {
+      background: $pr-done-bg;
+      color: $pr-done;
+    }
+  }
+
+  @media (max-width: 700px) {
+    .dolitmd-public__card.public-card__container {
+      padding: 20px 16px;
+    }
+
+    .dolitmd-request__grid, .dolitmd-request__grid--goods {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dolitmd-request__field--wide {
+      grid-column: auto;
+    }
+
+    .dolitmd-request__cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+
+    .dolitmd-request__submit {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+  }
+}

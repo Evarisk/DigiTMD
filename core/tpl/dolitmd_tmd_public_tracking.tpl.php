@@ -22,7 +22,7 @@
  *          and its documents. Never the nomeref ID nor anything internal
  *
  * Rendered by public/tmd/tracking.php (inherits its scope).
- * Expects: $object, $found, $error, $trackId, $ticketRef, $files, $contact, $conf, $db, $langs, $mysoc
+ * Expects: $object, $found, $error, $trackId, $sent, $requestUrl, $ticketRef, $files, $contact, $conf, $db, $langs, $mysoc
  */
 
 // Logo of the company: the page comes from a link in a mail, it says who it is from (viewimage.php serves the logos
@@ -89,6 +89,12 @@ $size = static function (int $bytes) use ($langs): string {
                 <button type="submit" class="dolitmd-public__button"><?php echo $langs->trans('TmdPublicFollow'); ?><i class="fas fa-arrow-right"></i></button>
             </div>
         </form>
+        <?php if ($requestUrl !== '') : ?>
+            <p class="dolitmd-public__new-request">
+                <?php echo $langs->trans('TmdPublicRequestAsk'); ?>
+                <a href="<?php echo dol_escape_htmltag($requestUrl); ?>"><i class="fas fa-file-signature"></i><?php echo $langs->trans('TmdPublicRequestTitle'); ?></a>
+            </p>
+        <?php endif; ?>
     <?php else : ?>
         <?php
         // Screen « request »: its state, its steps, its documents
@@ -107,6 +113,12 @@ $size = static function (int $bytes) use ($langs): string {
         $doneDate = $date($object->date_done, 'day');
         $reference = $ticketRef ?: (string) $object->ref;
         ?>
+        <?php if ($sent) : ?>
+            <div class="dolitmd-public__notice dolitmd-public__notice--success" role="status">
+                <i class="fas fa-check-circle"></i>
+                <span><?php echo $langs->trans('TmdPublicRequestSent'); ?></span>
+            </div>
+        <?php endif; ?>
         <div class="dolitmd-public__head">
             <div class="dolitmd-public__heading">
                 <span class="dolitmd-public__eyebrow"><?php echo $langs->trans('TmdPublicRequest', $reference); ?></span>
